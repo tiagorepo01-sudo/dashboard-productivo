@@ -108,10 +108,12 @@ ACC_DERIV   = "#0F9B8E"
 ACC_ORIENTE = "#7F77DD"
 ACC_CERT    = "#E8891D"
 ACC_NPS     = "#C8102E"
+ACC_QA      = "#0EA5E9"
 
 COL_COMP    = "¿Se logra completar la migración?"
 COL_GESTION = "Gestion"
 COL_DERIV   = "Veces que cliente ha sido derivado"
+COL_INTERV  = "¿Se requiere intervenir al tecnico?"
 
 MESES_ES = {
     1:"Enero", 2:"Febrero", 3:"Marzo", 4:"Abril", 5:"Mayo", 6:"Junio",
@@ -288,6 +290,25 @@ def load_nps():
     return df
 
 
+@st.cache_data(ttl=300, show_spinner="Cargando QA Migración…")
+def load_qa():
+    url = f"https://docs.google.com/spreadsheets/d/{HAINTECH_SHEET}/export?format=csv&gid=879767691"
+    df  = pd.read_csv(url, encoding="utf-8", on_bad_lines="skip")
+    df.columns = df.columns.str.strip()
+    if "SF" in df.columns:
+        df.rename(columns={"SF": "Fecha"}, inplace=True)
+    elif "Fecha inicial" in df.columns:
+        df.rename(columns={"Fecha inicial": "Fecha"}, inplace=True)
+    df["Fecha"] = pd.to_datetime(df["Fecha"], dayfirst=True, errors="coerce")
+    df = df.dropna(subset=["Fecha"])
+    df["Semana"] = df["Fecha"].dt.isocalendar().week.astype(int)
+    for col in [COL_COMP, COL_INTERV, "Estado Solicitud Inicial",
+                "Estado Solicitud Final", "Soporte HAINTECH", "Tecnico Auditado"]:
+        if col in df.columns:
+            df[col] = df[col].astype(str).str.strip()
+    return df
+
+
 # ── SIDEBAR ───────────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown('<div class="sidebar-section">Fuentes de datos</div>', unsafe_allow_html=True)
@@ -296,6 +317,7 @@ with st.sidebar:
     df_oriente_raw = load_seg_oriente()
     df_cert_raw    = load_cert()
     df_nps_raw     = load_nps()
+    df_qa_raw      = load_qa()
 
     # ── Rango de fechas global ────────────────────────────────────────────────
     all_dates = pd.concat([
@@ -303,6 +325,7 @@ with st.sidebar:
         df_oriente_raw["Fecha"],
         df_cert_raw["Fecha"],
         df_nps_raw["Fecha"],
+        df_qa_raw["Fecha"],
     ]).dropna()
     min_d = all_dates.min().date()
     max_d = all_dates.max().date()
@@ -324,7 +347,8 @@ with st.sidebar:
         df_deriv_raw["Semana"].dropna().unique().tolist() +
         df_oriente_raw["Semana"].dropna().unique().tolist() +
         df_cert_raw["Semana"].dropna().unique().tolist() +
-        df_nps_raw["Semana"].dropna().unique().tolist()
+        df_nps_raw["Semana"].dropna().unique().tolist() +
+        df_qa_raw["Semana"].dropna().unique().tolist()
     ))
     semanas_sel = st.multiselect("Semanas ISO", all_semanas, default=all_semanas)
 
@@ -332,7 +356,8 @@ with st.sidebar:
     agents_haintech = sorted(set(
         df_deriv_raw["Soporte HAINTECH"].dropna().unique().tolist() +
         df_oriente_raw["Soporte HAINTECH"].dropna().unique().tolist() +
-        df_cert_raw["Soporte HAINTECH"].dropna().unique().tolist()
+        df_cert_raw["Soporte HAINTECH"].dropna().unique().tolist() +
+        (df_qa_raw["Soporte HAINTECH"].dropna().unique().tolist() if "Soporte HAINTECH" in df_qa_raw.columns else [])
     ) - {"nan"})
     agents_nps = sorted(set(
         df_nps_raw["Soporte"].dropna().unique().tolist()
@@ -376,6 +401,7 @@ df_deriv   = apply_filters(df_deriv_raw,   "Soporte HAINTECH")
 df_oriente = apply_filters(df_oriente_raw, "Soporte HAINTECH")
 df_cert    = apply_filters(df_cert_raw,    "Soporte HAINTECH")
 df_nps     = apply_filters(df_nps_raw,     "Soporte")
+df_qa      = apply_filters(df_qa_raw,      "Soporte HAINTECH")
 
 
 # ── KPIs GLOBALES ─────────────────────────────────────────────────────────────
@@ -387,13 +413,15 @@ total_deriv   = len(df_deriv)
 total_oriente = len(df_oriente)
 total_cert    = len(df_cert)
 total_nps     = len(df_nps)
-total_global  = total_deriv + total_oriente + total_cert + total_nps
+total_qa      = len(df_qa)
+total_global  = total_deriv + total_oriente + total_cert + total_nps + total_qa
 
 comp_deriv   = safe_sum(df_deriv,   COL_COMP,               "Si")
 comp_oriente = safe_sum(df_oriente, COL_COMP,               "Si")
 comp_cert    = safe_sum(df_cert,    "Estado Solicitud Final","Completada correctamente")
 comp_nps     = safe_sum(df_nps,     "Contactado",           "Contactado")
-total_comp   = comp_deriv + comp_oriente + comp_cert + comp_nps
+comp_qa      = safe_sum(df_qa,      COL_COMP,               "Si")
+total_comp   = comp_deriv + comp_oriente + comp_cert + comp_nps + comp_qa
 
 pct_global   = round(total_comp / total_global * 100, 1) if total_global else 0
 kpi_color    = rank_color(pct_global)
@@ -402,7 +430,8 @@ agents_activos = len(set(
     df_deriv["Soporte HAINTECH"].dropna().unique().tolist() +
     df_oriente["Soporte HAINTECH"].dropna().unique().tolist() +
     df_cert["Soporte HAINTECH"].dropna().unique().tolist() +
-    df_nps["Soporte"].dropna().unique().tolist()
+    df_nps["Soporte"].dropna().unique().tolist() +
+    (df_qa["Soporte HAINTECH"].dropna().unique().tolist() if "Soporte HAINTECH" in df_qa.columns else [])
 ) - {"nan"})
 
 periodo = f"{start.strftime('%d/%m/%Y')} → {end.strftime('%d/%m/%Y')}"
@@ -461,6 +490,11 @@ st.markdown(f"""
     <div class="kpi-value" style="color:{ACC_NPS}">{total_nps}</div>
     <div class="kpi-label">NPS Claro</div>
     <div class="kpi-dot" style="background:{ACC_NPS}"></div>
+  </div>
+  <div class="kpi-card" style="border-color:{ACC_QA}">
+    <div class="kpi-value" style="color:{ACC_QA}">{total_qa}</div>
+    <div class="kpi-label">QA Migración</div>
+    <div class="kpi-dot" style="background:{ACC_QA}"></div>
   </div>
 </div>
 """, unsafe_allow_html=True)
@@ -916,12 +950,105 @@ def render_nps(df, accent, min_ord):
         _panel_ranking_html(df, "Soporte", "Contactado", "Contactado", min_ord, accent, "nps")
 
 
+# ── RENDER: QA MIGRACIÓN ─────────────────────────────────────────────────────
+def render_qa(df, accent, min_ord):
+    if df.empty:
+        st.info("Sin datos para QA Migración con los filtros actuales.")
+        return
+
+    total      = len(df)
+    comp       = int((df[COL_COMP] == "Si").sum()) if COL_COMP in df.columns else 0
+    no_comp    = total - comp
+    pct        = round(comp / total * 100, 1) if total else 0
+    kc         = rank_color(pct)
+    interv     = int((df[COL_INTERV] == "Si").sum()) if COL_INTERV in df.columns else 0
+    n_sop      = df["Soporte HAINTECH"].nunique() if "Soporte HAINTECH" in df.columns else 0
+
+    st.markdown(f"""
+    <div class="kpi-grid">
+      <div class="kpi-card" style="border-color:{accent}">
+        <div class="kpi-value" style="color:{accent}">{total:,}</div>
+        <div class="kpi-label">Total órdenes</div><div class="kpi-dot" style="background:{accent}"></div>
+      </div>
+      <div class="kpi-card" style="border-color:#0F9B8E">
+        <div class="kpi-value" style="color:#0F9B8E">{comp:,}</div>
+        <div class="kpi-label">Completadas</div><div class="kpi-dot" style="background:#0F9B8E"></div>
+      </div>
+      <div class="kpi-card" style="border-color:#C83050">
+        <div class="kpi-value" style="color:#C83050">{no_comp:,}</div>
+        <div class="kpi-label">No completadas</div><div class="kpi-dot" style="background:#C83050"></div>
+      </div>
+      <div class="kpi-card" style="border-color:{kc}">
+        <div class="kpi-value" style="color:{kc}">{pct}%</div>
+        <div class="kpi-label">% Completitud</div><div class="kpi-dot" style="background:{kc}"></div>
+      </div>
+      <div class="kpi-card" style="border-color:#BA7517">
+        <div class="kpi-value" style="color:#BA7517">{interv:,}</div>
+        <div class="kpi-label">Requieren intervención</div><div class="kpi-dot" style="background:#BA7517"></div>
+      </div>
+      <div class="kpi-card" style="border-color:#7F77DD">
+        <div class="kpi-value" style="color:#7F77DD">{n_sop}</div>
+        <div class="kpi-label">Agentes soporte</div><div class="kpi-dot" style="background:#7F77DD"></div>
+      </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    p = f'style="border-color:{accent}"'
+
+    # ── Fila 1: volumen · % completitud · tendencia semanal ───────────────────
+    c1, c2, c3 = st.columns([1, 1, 1.4])
+
+    with c1:
+        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-title">Órdenes por soporte</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">Volumen total auditado por agente</div>', unsafe_allow_html=True)
+        if "Soporte HAINTECH" in df.columns:
+            _panel_volumen_soporte(df, "Soporte HAINTECH", accent, "qa_vol")
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    with c2:
+        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-title">% Completitud por soporte</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">% órdenes completadas por agente</div>', unsafe_allow_html=True)
+        if "Soporte HAINTECH" in df.columns and COL_COMP in df.columns:
+            _panel_soporte_bar(df, "Soporte HAINTECH", COL_COMP, "Si", accent, "qa_sop")
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    with c3:
+        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-title">Tendencia semanal · top 6 soportes</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">% completitud por semana ISO</div>', unsafe_allow_html=True)
+        if "Soporte HAINTECH" in df.columns and COL_COMP in df.columns:
+            _tendencia_semanal(df, "Soporte HAINTECH", COL_COMP, "Si", accent, "qa_tend")
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    # ── Fila 2: % intervención por soporte ────────────────────────────────────
+    if "Soporte HAINTECH" in df.columns and COL_INTERV in df.columns:
+        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-title">% Intervención requerida por soporte</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">% órdenes donde se requirió intervenir al técnico · verde=bajo · rojo=alto</div>', unsafe_allow_html=True)
+        _panel_soporte_bar(df, "Soporte HAINTECH", COL_INTERV, "Si", "#BA7517", "qa_interv")
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    # ── Ranking soporte ───────────────────────────────────────────────────────
+    if "Soporte HAINTECH" in df.columns and COL_COMP in df.columns:
+        st.markdown(
+            f'<div class="panel-title" style="color:white;font-family:\'Barlow Condensed\',sans-serif;'
+            f'font-size:15px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;'
+            f'margin:14px 0 8px;border-left:3px solid {accent};padding-left:10px">'
+            f'🏆 RANKING · SOPORTE HAINTECH · QA MIGRACIÓN</div>',
+            unsafe_allow_html=True,
+        )
+        _panel_ranking_html(df, "Soporte HAINTECH", COL_COMP, "Si", min_ord, accent, "qa")
+
+
 # ── TABS ──────────────────────────────────────────────────────────────────────
-tab_d, tab_o, tab_c, tab_n = st.tabs([
+tab_d, tab_o, tab_c, tab_n, tab_qa = st.tabs([
     f"📋  Seguimiento Derivaciones  ({total_deriv})",
     f"🗺  Seguimiento Oriente  ({total_oriente})",
     f"🔧  Certificación EQ Cero  ({total_cert})",
     f"📞  NPS Claro  ({total_nps})",
+    f"🔍  QA Migración  ({total_qa})",
 ])
 
 with tab_d:
@@ -936,13 +1063,15 @@ with tab_c:
 with tab_n:
     render_nps(df_nps, ACC_NPS, min_ordenes)
 
+with tab_qa:
+    render_qa(df_qa, ACC_QA, min_ordenes)
 
 
 # ── FOOTER ────────────────────────────────────────────────────────────────────
 ts = datetime.now().strftime("%d/%m/%Y %H:%M")
 st.markdown(f"""
 <div class="dash-footer">
-  <span>Fuentes: Seguimiento Derivaciones · Oriente · Certificación EQ Cero · NPS Claro · Actualización cada 5 min</span>
+  <span>Fuentes: Seguimiento Derivaciones · Oriente · Certificación EQ Cero · NPS Claro · QA Migración · Actualización cada 5 min</span>
   <span>HAINTECH · Productividad Soporte · {ts}</span>
 </div>
 """, unsafe_allow_html=True)
