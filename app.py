@@ -536,10 +536,8 @@ if all_agents_matrix:
         ],
         zmin=0, zmax=100,
         colorbar=dict(
-            title="%",
+            title=dict(text="%", font=dict(color=TEXT_COLOR, size=10)),
             tickfont=dict(color=TEXT_COLOR, size=10),
-            titlefont=dict(color=TEXT_COLOR, size=10),
-            thickness=12,
         ),
         hovertemplate="<b>%{x}</b><br>%{y}: %{text}<extra></extra>",
     ))
