@@ -468,6 +468,27 @@ st.markdown(f"""
 
 # ── HELPERS COMPARTIDOS POR RENDERS ──────────────────────────────────────────
 
+def _panel_volumen_soporte(df, agent_col, accent):
+    """Bar horizontal de volumen (#órdenes) por soporte."""
+    ag = df[agent_col].value_counts().reset_index()
+    ag.columns = [agent_col, "N"]
+    ag = ag.sort_values("N", ascending=True)
+    if ag.empty:
+        st.info("Sin datos.")
+        return
+    fig = go.Figure(go.Bar(
+        x=ag["N"], y=ag[agent_col], orientation="h",
+        marker_color=accent,
+        text=ag["N"], textposition="outside",
+        textfont=dict(size=10, color=TEXT_COLOR),
+        showlegend=False,
+    ))
+    chart_layout(fig, height=max(200, len(ag) * 36 + 50))
+    fig.update_xaxes(title_text="Órdenes")
+    fig.update_layout(margin=dict(l=8, r=50, t=14, b=8), showlegend=False)
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+
+
 def _panel_soporte_bar(df, agent_col, metric_col, good_val, accent, key_sfx):
     """Bar horizontal de % efectividad por soporte + línea de meta."""
     ag = compute_rank(df, agent_col, metric_col, good_val).sort_values("Pct", ascending=True)
@@ -585,6 +606,7 @@ def render_seguimiento(df, source_name, accent, min_ord):
     kc         = rank_color(pct)
     prom_deriv = round(df[COL_DERIV].mean(), 1) if COL_DERIV in df.columns and not df[COL_DERIV].isna().all() else 0
     haintech   = int((df[COL_GESTION] == "HAINTECH").sum()) if COL_GESTION in df.columns else 0
+    n_sop      = df["Soporte HAINTECH"].nunique() if "Soporte HAINTECH" in df.columns else 0
 
     st.markdown(f"""
     <div class="kpi-grid">
@@ -612,172 +634,94 @@ def render_seguimiento(df, source_name, accent, min_ord):
         <div class="kpi-value" style="color:#7F77DD">{haintech}</div>
         <div class="kpi-label">Gestión HAINTECH</div><div class="kpi-dot" style="background:#7F77DD"></div>
       </div>
+      <div class="kpi-card" style="border-color:#4A90D9">
+        <div class="kpi-value" style="color:#4A90D9">{n_sop}</div>
+        <div class="kpi-label">Agentes soporte</div><div class="kpi-dot" style="background:#4A90D9"></div>
+      </div>
     </div>
     """, unsafe_allow_html=True)
 
     p = f'style="border-color:{accent}"'
 
-    # ── Fila 1: semanal · estado inicial · completitud diaria ─────────────────
-    c1, c2, c3 = st.columns([1.1, 1.6, 1.3])
+    # ── Fila 1: volumen · % completitud · tendencia semanal ───────────────────
+    c1, c2, c3 = st.columns([1, 1, 1.4])
 
     with c1:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Registro semanal</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">Completadas vs no completadas por semana</div>', unsafe_allow_html=True)
-        if COL_COMP in df.columns and "Semana" in df.columns:
-            pvt = df.groupby(["Semana", COL_COMP]).size().unstack(fill_value=0).reset_index().sort_values("Semana")
-            for c in ["Si", "No"]:
-                if c not in pvt.columns: pvt[c] = 0
-            fig_sem = go.Figure()
-            fig_sem.add_trace(go.Bar(name="Completada", x=pvt["Semana"].astype(str), y=pvt["Si"],
-                                     marker_color="#0F9B8E", text=pvt["Si"], textposition="inside",
-                                     textfont=dict(size=10, color="white")))
-            fig_sem.add_trace(go.Bar(name="No completada", x=pvt["Semana"].astype(str), y=pvt["No"],
-                                     marker_color="#C83050", text=pvt["No"], textposition="inside",
-                                     textfont=dict(size=10, color="white")))
-            fig_sem.update_layout(barmode="stack")
-            chart_layout(fig_sem, height=220)
-            fig_sem.update_xaxes(title_text="Semana ISO")
-            st.plotly_chart(fig_sem, use_container_width=True, config={"displayModeBar": False})
+        st.markdown('<div class="panel-title">Órdenes por soporte</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">Volumen total gestionado por agente</div>', unsafe_allow_html=True)
+        if "Soporte HAINTECH" in df.columns:
+            _panel_volumen_soporte(df, "Soporte HAINTECH", accent)
         st.markdown('</div>', unsafe_allow_html=True)
 
     with c2:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Estado solicitud inicial</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">Distribución de motivos de entrada</div>', unsafe_allow_html=True)
-        if "Estado Solicitud Inicial" in df.columns:
-            tab_bar, tab_pie = st.tabs(["Barras", "Donut"])
-            cnt = df["Estado Solicitud Inicial"].value_counts().reset_index()
-            cnt.columns = ["Estado", "N"]
-            cnt["Pct"]   = (cnt["N"] / cnt["N"].sum() * 100).round(1)
-            cnt["Color"] = cnt["Estado"].map(SEG_ESTADO_INI_COLORS).fillna("#64748b")
-            cnt = cnt.sort_values("N", ascending=True)
-            with tab_bar:
-                fig_est = go.Figure(go.Bar(
-                    x=cnt["N"], y=cnt["Estado"], orientation="h",
-                    marker_color=cnt["Color"].tolist(),
-                    text=cnt.apply(lambda r: f"{r['N']}  {r['Pct']}%", axis=1),
-                    textposition="outside", textfont=dict(size=10, color=TEXT_COLOR),
-                ))
-                chart_layout(fig_est, height=280)
-                fig_est.update_layout(showlegend=False, margin=dict(l=8, r=90, t=14, b=8))
-                st.plotly_chart(fig_est, use_container_width=True, config={"displayModeBar": False})
-            with tab_pie:
-                fig_pie = go.Figure(go.Pie(
-                    labels=cnt["Estado"], values=cnt["N"], hole=0.55,
-                    marker_colors=cnt["Color"].tolist(),
-                    textfont=dict(size=10), textinfo="percent",
-                ))
-                fig_pie.add_annotation(text=f"<b>{total}</b><br><span style='font-size:9px'>órdenes</span>",
-                                       x=0.5, y=0.5, showarrow=False,
-                                       font=dict(size=14, color="white", family="Barlow Condensed"))
-                fig_pie.update_layout(paper_bgcolor=CHART_BG, font=dict(color=TEXT_COLOR, family=FONT_FAMILY),
-                                      margin=dict(l=0, r=0, t=0, b=0), height=280,
-                                      legend=dict(bgcolor=CHART_BG, font=dict(size=9), x=1.0, y=0.5))
-                st.plotly_chart(fig_pie, use_container_width=True, config={"displayModeBar": False})
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    with c3:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">% Completitud por día</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">Tendencia diaria de completitud</div>', unsafe_allow_html=True)
-        if COL_COMP in df.columns:
-            daily = (df.groupby("Fecha")
-                       .agg(Total=("Fecha", "count"), Comp=(COL_COMP, lambda x: (x == "Si").sum()))
-                       .reset_index().sort_values("Fecha"))
-            daily["Pct_C"]  = (daily["Comp"]  / daily["Total"] * 100).round(1)
-            daily["Pct_NC"] = (100 - daily["Pct_C"]).round(1)
-            fig_dia = go.Figure()
-            fig_dia.add_trace(go.Scatter(x=daily["Fecha"], y=daily["Pct_C"], name="% Completada",
-                                         mode="lines+markers", line=dict(color="#0F9B8E", width=2),
-                                         fill="tozeroy", fillcolor="rgba(15,155,142,0.08)"))
-            fig_dia.add_trace(go.Scatter(x=daily["Fecha"], y=daily["Pct_NC"], name="% No completada",
-                                         mode="lines+markers", line=dict(color="#C83050", width=2, dash="dot")))
-            fig_dia.add_hline(y=50, line_dash="dash", line_color="#353545", line_width=1,
-                              annotation_text="50%", annotation_font=dict(color="#353545", size=9))
-            chart_layout(fig_dia, height=280)
-            fig_dia.update_yaxes(title_text="%", range=[0, 108])
-            st.plotly_chart(fig_dia, use_container_width=True, config={"displayModeBar": False})
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # ── Fila 2: soporte · gestión · derivaciones ──────────────────────────────
-    c4, c5, c6 = st.columns([1.2, 0.9, 1.9])
-
-    with c4:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Completitud por Soporte HAINTECH</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">% completitud por agente</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-title">% Completitud por soporte</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">% órdenes completadas por agente</div>', unsafe_allow_html=True)
         if "Soporte HAINTECH" in df.columns and COL_COMP in df.columns:
             _panel_soporte_bar(df, "Soporte HAINTECH", COL_COMP, "Si", accent, f"seg_sop_{source_name}")
         st.markdown('</div>', unsafe_allow_html=True)
 
+    with c3:
+        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-title">Tendencia semanal · top 6 soportes</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">% completitud por semana ISO</div>', unsafe_allow_html=True)
+        if "Soporte HAINTECH" in df.columns and COL_COMP in df.columns:
+            _tendencia_semanal(df, "Soporte HAINTECH", COL_COMP, "Si", accent)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    # ── Fila 2: derivaciones por soporte · gestión por soporte ────────────────
+    c4, c5 = st.columns([1, 1.2])
+
+    with c4:
+        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-title">Prom. derivaciones por soporte</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">Promedio de veces derivado por agente · verde=bajo · rojo=alto</div>', unsafe_allow_html=True)
+        if "Soporte HAINTECH" in df.columns and COL_DERIV in df.columns:
+            d_sop = (df.groupby("Soporte HAINTECH")[COL_DERIV]
+                       .mean().reset_index()
+                       .sort_values(COL_DERIV, ascending=True))
+            d_sop.columns = ["Soporte", "Prom"]
+            d_sop["Prom"] = d_sop["Prom"].round(1)
+            def _dcolor(v):
+                return "#0F9B8E" if v <= 1.5 else ("#BA7517" if v <= 3 else "#C83050")
+            fig_ds = go.Figure(go.Bar(
+                x=d_sop["Prom"], y=d_sop["Soporte"], orientation="h",
+                marker_color=[_dcolor(v) for v in d_sop["Prom"]],
+                text=d_sop["Prom"], textposition="outside",
+                textfont=dict(size=10, color=TEXT_COLOR), showlegend=False,
+            ))
+            chart_layout(fig_ds, height=max(200, len(d_sop) * 36 + 50))
+            fig_ds.update_xaxes(title_text="Promedio derivaciones")
+            fig_ds.update_layout(margin=dict(l=8, r=50, t=14, b=8), showlegend=False)
+            st.plotly_chart(fig_ds, use_container_width=True, config={"displayModeBar": False})
+        st.markdown('</div>', unsafe_allow_html=True)
+
     with c5:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Tipo de gestión</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">INTERNO vs HAINTECH</div>', unsafe_allow_html=True)
-        if COL_GESTION in df.columns:
-            gest_cnt = df[COL_GESTION].value_counts().reset_index()
-            gest_cnt.columns = ["Gestión", "N"]
-            gest_colors = [GESTION_COLORS.get(g, "#64748b") for g in gest_cnt["Gestión"]]
-            fig_gest = go.Figure(go.Pie(
-                labels=gest_cnt["Gestión"], values=gest_cnt["N"], hole=0.55,
-                marker_colors=gest_colors, textfont=dict(size=10), textinfo="percent+value",
-            ))
-            fig_gest.add_annotation(text=f"<b>{total}</b><br><span style='font-size:9px'>órdenes</span>",
-                                    x=0.5, y=0.5, showarrow=False,
-                                    font=dict(size=14, color="white", family="Barlow Condensed"))
-            fig_gest.update_layout(paper_bgcolor=CHART_BG, font=dict(color=TEXT_COLOR, family=FONT_FAMILY),
-                                   margin=dict(l=0, r=0, t=0, b=30), height=260,
-                                   legend=dict(bgcolor=CHART_BG, font=dict(size=10), orientation="h",
-                                               yanchor="bottom", y=-0.18, xanchor="center", x=0.5))
-            st.plotly_chart(fig_gest, use_container_width=True, config={"displayModeBar": False})
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    with c6:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Veces derivado · distribución</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">Número de veces que el cliente fue derivado</div>', unsafe_allow_html=True)
-        if COL_DERIV in df.columns:
-            deriv_cnt = (df[COL_DERIV].dropna().astype(int).value_counts().sort_index().reset_index())
-            deriv_cnt.columns = ["Veces", "N"]
-            deriv_cnt["Pct"] = (deriv_cnt["N"] / deriv_cnt["N"].sum() * 100).round(1)
-            def _dc(v):
-                return "#0F9B8E" if v <= 1 else ("#BA7517" if v <= 3 else "#C83050")
-            fig_der = go.Figure(go.Bar(
-                x=deriv_cnt["Veces"].astype(str), y=deriv_cnt["N"],
-                marker_color=[_dc(v) for v in deriv_cnt["Veces"]],
-                text=deriv_cnt.apply(lambda r: f"{r['N']} ({r['Pct']}%)", axis=1),
-                textposition="outside", textfont=dict(size=10, color=TEXT_COLOR),
-            ))
-            chart_layout(fig_der, height=260)
-            fig_der.update_xaxes(title_text="Número de derivaciones")
-            fig_der.update_yaxes(title_text="Órdenes")
-            fig_der.update_layout(showlegend=False)
-            st.plotly_chart(fig_der, use_container_width=True, config={"displayModeBar": False})
-            st.caption("🟢 1 derivación   🟡 2–3   🔴 4+")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # ── Fila 3: estado final ──────────────────────────────────────────────────
-    if "Estado Solicitud Final" in df.columns:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Estado solicitud final · distribución</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">Resultado final de las órdenes</div>', unsafe_allow_html=True)
-        fin = (df["Estado Solicitud Final"].replace("nan", pd.NA).dropna()
-               .value_counts().reset_index())
-        fin.columns = ["Estado", "N"]
-        fin["Pct"]   = (fin["N"] / fin["N"].sum() * 100).round(1)
-        fin["Color"] = fin["Estado"].map(SEG_ESTADO_FIN_COLORS).fillna("#64748b")
-        fin = fin.sort_values("N", ascending=True)
-        fig_fin = go.Figure(go.Bar(
-            x=fin["N"], y=fin["Estado"], orientation="h",
-            marker_color=fin["Color"].tolist(),
-            text=fin.apply(lambda r: f"{r['N']}  ({r['Pct']}%)", axis=1),
-            textposition="outside", textfont=dict(size=10, color=TEXT_COLOR),
-        ))
-        chart_layout(fig_fin, height=max(200, len(fin) * 28 + 50))
-        fig_fin.update_layout(showlegend=False, margin=dict(l=8, r=110, t=14, b=8))
-        fig_fin.update_xaxes(title_text="Órdenes")
-        st.plotly_chart(fig_fin, use_container_width=True, config={"displayModeBar": False})
+        st.markdown('<div class="panel-title">Gestión por soporte</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">Distribución HAINTECH vs INTERNO por agente</div>', unsafe_allow_html=True)
+        if "Soporte HAINTECH" in df.columns and COL_GESTION in df.columns:
+            gest = (df.groupby(["Soporte HAINTECH", COL_GESTION])
+                      .size().unstack(fill_value=0).reset_index())
+            fig_gs = go.Figure()
+            for col_name, color in [("HAINTECH", "#0F9B8E"), ("INTERNO", "#1D6FE8")]:
+                if col_name in gest.columns:
+                    fig_gs.add_trace(go.Bar(
+                        name=col_name, x=gest[col_name], y=gest["Soporte HAINTECH"],
+                        orientation="h", marker_color=color,
+                        text=gest[col_name], textposition="inside",
+                        textfont=dict(size=9, color="white"),
+                    ))
+            fig_gs.update_layout(barmode="stack")
+            chart_layout(fig_gs, height=max(200, len(gest) * 36 + 50))
+            fig_gs.update_xaxes(title_text="Órdenes")
+            fig_gs.update_layout(
+                margin=dict(l=8, r=20, t=14, b=8),
+                legend=dict(bgcolor=CHART_BG, orientation="h", y=-0.15,
+                            xanchor="center", x=0.5, font=dict(size=10)),
+            )
+            st.plotly_chart(fig_gs, use_container_width=True, config={"displayModeBar": False})
         st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Ranking soporte HAINTECH ──────────────────────────────────────────────
@@ -832,114 +776,42 @@ def render_cert(df, accent, min_ord):
 
     p = f'style="border-color:{accent}"'
 
-    # ── Fila 1: semanal · estado final · tendencia diaria ─────────────────────
-    c1, c2, c3 = st.columns([1.1, 1.6, 1.3])
+    # ── Fila 1: volumen · % completitud · tendencia semanal ───────────────────
+    c1, c2, c3 = st.columns([1, 1, 1.4])
 
     with c1:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Registro semanal</div>', unsafe_allow_html=True)
-        if "Estado Solicitud Final" in df.columns and "Semana" in df.columns:
-            comp_col = "Estado Solicitud Final"
-            pvt = df.groupby(["Semana", comp_col]).size().unstack(fill_value=0).reset_index().sort_values("Semana")
-            comp_ok_col = "Completada correctamente"
-            if comp_ok_col not in pvt.columns:
-                pvt[comp_ok_col] = 0
-            otras_cols = [c for c in pvt.columns if c not in ["Semana", comp_ok_col]]
-            pvt["Otras"] = pvt[otras_cols].sum(axis=1)
-            fig_sem = go.Figure()
-            fig_sem.add_trace(go.Bar(name="Completada OK", x=pvt["Semana"].astype(str), y=pvt[comp_ok_col],
-                                     marker_color="#0F9B8E", text=pvt[comp_ok_col], textposition="inside",
-                                     textfont=dict(size=9, color="white")))
-            fig_sem.add_trace(go.Bar(name="Otras", x=pvt["Semana"].astype(str), y=pvt["Otras"],
-                                     marker_color="#C83050", text=pvt["Otras"], textposition="inside",
-                                     textfont=dict(size=9, color="white")))
-            fig_sem.update_layout(barmode="stack")
-            chart_layout(fig_sem, height=220)
-            st.plotly_chart(fig_sem, use_container_width=True, config={"displayModeBar": False})
+        st.markdown('<div class="panel-title">Órdenes por soporte</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">Volumen total gestionado por agente</div>', unsafe_allow_html=True)
+        if "Soporte HAINTECH" in df.columns:
+            _panel_volumen_soporte(df, "Soporte HAINTECH", accent)
         st.markdown('</div>', unsafe_allow_html=True)
 
     with c2:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Estado solicitud final</div>', unsafe_allow_html=True)
-        if "Estado Solicitud Final" in df.columns:
-            tab_bar, tab_pie = st.tabs(["Barras", "Donut"])
-            cnt = df["Estado Solicitud Final"].value_counts().reset_index()
-            cnt.columns = ["Estado", "N"]
-            cnt["Pct"]   = (cnt["N"] / cnt["N"].sum() * 100).round(1)
-            cnt["Color"] = cnt["Estado"].map(CERT_ESTADOS_COLORS).fillna("#64748b")
-            cnt_asc = cnt.sort_values("N", ascending=True)
-            with tab_bar:
-                fig_est = go.Figure(go.Bar(
-                    x=cnt_asc["N"], y=cnt_asc["Estado"], orientation="h",
-                    marker_color=cnt_asc["Color"].tolist(),
-                    text=cnt_asc.apply(lambda r: f"{r['N']}  {r['Pct']}%", axis=1),
-                    textposition="outside", textfont=dict(size=10, color=TEXT_COLOR),
-                ))
-                chart_layout(fig_est, height=280)
-                fig_est.update_layout(showlegend=False, margin=dict(l=8, r=90, t=14, b=8))
-                st.plotly_chart(fig_est, use_container_width=True, config={"displayModeBar": False})
-            with tab_pie:
-                fig_pie = go.Figure(go.Pie(
-                    labels=cnt["Estado"], values=cnt["N"], hole=0.55,
-                    marker_colors=cnt["Color"].tolist(), textfont=dict(size=10), textinfo="percent",
-                ))
-                fig_pie.add_annotation(text=f"<b>{total}</b>", x=0.5, y=0.5, showarrow=False,
-                                       font=dict(size=14, color="white", family="Barlow Condensed"))
-                fig_pie.update_layout(paper_bgcolor=CHART_BG, font=dict(color=TEXT_COLOR, family=FONT_FAMILY),
-                                      margin=dict(l=0, r=0, t=0, b=0), height=280,
-                                      legend=dict(bgcolor=CHART_BG, font=dict(size=9), x=1.0, y=0.5))
-                st.plotly_chart(fig_pie, use_container_width=True, config={"displayModeBar": False})
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    with c3:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Tendencia de completitud</div>', unsafe_allow_html=True)
-        if "Estado Solicitud Final" in df.columns:
-            daily = (df.groupby("Fecha")
-                       .agg(Total=("Fecha", "count"),
-                            Comp=("Estado Solicitud Final", lambda x: (x == "Completada correctamente").sum()))
-                       .reset_index().sort_values("Fecha"))
-            daily["Pct"] = (daily["Comp"] / daily["Total"] * 100).round(1)
-            fig_dia = go.Figure(go.Scatter(
-                x=daily["Fecha"], y=daily["Pct"], mode="lines+markers",
-                line=dict(color=accent, width=2), marker=dict(size=5),
-                fill="tozeroy", fillcolor=f"rgba(232,137,29,0.08)",
-            ))
-            fig_dia.add_hline(y=60, line_dash="dash", line_color="#353545", line_width=1,
-                              annotation_text="60%", annotation_font=dict(color="#353545", size=9))
-            chart_layout(fig_dia, height=280)
-            fig_dia.update_yaxes(title_text="%", range=[0, 108])
-            st.plotly_chart(fig_dia, use_container_width=True, config={"displayModeBar": False})
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # ── Fila 2: soporte · técnico ─────────────────────────────────────────────
-    c4, c5 = st.columns([1, 1])
-
-    with c4:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Completitud por Soporte HAINTECH</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-title">% Completitud por soporte</div>', unsafe_allow_html=True)
         st.markdown('<div class="panel-sub">% órdenes completadas correctamente por agente</div>', unsafe_allow_html=True)
         if "Soporte HAINTECH" in df.columns and "Estado Solicitud Final" in df.columns:
             _panel_soporte_bar(df, "Soporte HAINTECH", "Estado Solicitud Final",
                                "Completada correctamente", accent, "cert_sop")
         st.markdown('</div>', unsafe_allow_html=True)
 
-    with c5:
+    with c3:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Completitud por técnico</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">% completitud por Nombre Técnico</div>', unsafe_allow_html=True)
-        if "Nombre Tecnico" in df.columns and "Estado Solicitud Final" in df.columns:
-            _panel_soporte_bar(df, "Nombre Tecnico", "Estado Solicitud Final",
-                               "Completada correctamente", "#7F77DD", "cert_tec")
+        st.markdown('<div class="panel-title">Tendencia semanal · top 6 soportes</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">% completitud por semana ISO</div>', unsafe_allow_html=True)
+        if "Soporte HAINTECH" in df.columns and "Estado Solicitud Final" in df.columns:
+            _tendencia_semanal(df, "Soporte HAINTECH", "Estado Solicitud Final",
+                               "Completada correctamente", accent)
         st.markdown('</div>', unsafe_allow_html=True)
 
-    # ── Tendencia semanal por soporte ─────────────────────────────────────────
-    if "Soporte HAINTECH" in df.columns and "Estado Solicitud Final" in df.columns:
+    # ── Fila 2: completitud por técnico ───────────────────────────────────────
+    if "Nombre Tecnico" in df.columns and "Estado Solicitud Final" in df.columns:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Tendencia semanal · Soporte HAINTECH</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">% completitud por semana ISO · top 6 agentes por volumen</div>', unsafe_allow_html=True)
-        _tendencia_semanal(df, "Soporte HAINTECH", "Estado Solicitud Final",
-                           "Completada correctamente", accent)
+        st.markdown('<div class="panel-title">% Completitud por técnico</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">% completitud de cada técnico certificador</div>', unsafe_allow_html=True)
+        _panel_soporte_bar(df, "Nombre Tecnico", "Estado Solicitud Final",
+                           "Completada correctamente", "#7F77DD", "cert_tec")
         st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Ranking soporte ───────────────────────────────────────────────────────
@@ -1000,117 +872,31 @@ def render_nps(df, accent, min_ord):
 
     p = f'style="border-color:{accent}"'
 
-    # ── Fila 1: semanal · distribución contacto · tendencia diaria ────────────
-    c1, c2, c3 = st.columns([1.1, 1.6, 1.3])
+    # ── Fila 1: volumen · % efectividad · tendencia semanal ───────────────────
+    c1, c2, c3 = st.columns([1, 1, 1.4])
 
     with c1:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Registro semanal</div>', unsafe_allow_html=True)
-        if "Contactado" in df.columns and "Semana" in df.columns:
-            pvt = df.groupby(["Semana", "Contactado"]).size().unstack(fill_value=0).reset_index().sort_values("Semana")
-            fig_sem = go.Figure()
-            for cat, color in [("Contactado","#0F9B8E"),("No Contactado","#C83050"),("Intento 3","#BA7517")]:
-                if cat in pvt.columns:
-                    fig_sem.add_trace(go.Bar(name=cat, x=pvt["Semana"].astype(str), y=pvt[cat],
-                                             marker_color=color, text=pvt[cat], textposition="inside",
-                                             textfont=dict(size=9, color="white")))
-            fig_sem.update_layout(barmode="stack")
-            chart_layout(fig_sem, height=220)
-            st.plotly_chart(fig_sem, use_container_width=True, config={"displayModeBar": False})
+        st.markdown('<div class="panel-title">Órdenes por soporte</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">Volumen total asignado por agente</div>', unsafe_allow_html=True)
+        if "Soporte" in df.columns:
+            _panel_volumen_soporte(df, "Soporte", accent)
         st.markdown('</div>', unsafe_allow_html=True)
 
     with c2:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Distribución de contacto</div>', unsafe_allow_html=True)
-        if "Contactado" in df.columns:
-            tab_bar, tab_pie = st.tabs(["Barras", "Donut"])
-            cnt = df["Contactado"].value_counts().reset_index()
-            cnt.columns = ["Estado", "N"]
-            cnt["Pct"]   = (cnt["N"] / cnt["N"].sum() * 100).round(1)
-            cnt["Color"] = cnt["Estado"].map(NPS_CONTACT_COLORS).fillna("#64748b")
-            with tab_bar:
-                fig_bar = go.Figure(go.Bar(
-                    x=cnt.sort_values("N", ascending=True)["N"],
-                    y=cnt.sort_values("N", ascending=True)["Estado"],
-                    orientation="h",
-                    marker_color=cnt.sort_values("N", ascending=True)["Color"].tolist(),
-                    text=cnt.sort_values("N", ascending=True).apply(lambda r: f"{r['N']}  {r['Pct']}%", axis=1),
-                    textposition="outside", textfont=dict(size=10, color=TEXT_COLOR),
-                ))
-                chart_layout(fig_bar, height=280)
-                fig_bar.update_layout(showlegend=False, margin=dict(l=8, r=90, t=14, b=8))
-                st.plotly_chart(fig_bar, use_container_width=True, config={"displayModeBar": False})
-            with tab_pie:
-                fig_pie = go.Figure(go.Pie(
-                    labels=cnt["Estado"], values=cnt["N"], hole=0.55,
-                    marker_colors=cnt["Color"].tolist(), textfont=dict(size=10), textinfo="percent+value",
-                ))
-                fig_pie.add_annotation(text=f"<b>{total}</b>", x=0.5, y=0.5, showarrow=False,
-                                       font=dict(size=14, color="white", family="Barlow Condensed"))
-                fig_pie.update_layout(paper_bgcolor=CHART_BG, font=dict(color=TEXT_COLOR, family=FONT_FAMILY),
-                                      margin=dict(l=0, r=0, t=0, b=0), height=280,
-                                      legend=dict(bgcolor=CHART_BG, font=dict(size=9), x=1.0, y=0.5))
-                st.plotly_chart(fig_pie, use_container_width=True, config={"displayModeBar": False})
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    with c3:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Tendencia de efectividad</div>', unsafe_allow_html=True)
-        if "Contactado" in df.columns:
-            daily = (df.groupby("Fecha")
-                       .agg(Total=("Fecha", "count"),
-                            Cont=("Contactado", lambda x: (x == "Contactado").sum()))
-                       .reset_index().sort_values("Fecha"))
-            daily["Pct"] = (daily["Cont"] / daily["Total"] * 100).round(1)
-            fig_dia = go.Figure(go.Scatter(
-                x=daily["Fecha"], y=daily["Pct"], mode="lines+markers",
-                line=dict(color=accent, width=2), marker=dict(size=5),
-                fill="tozeroy", fillcolor="rgba(200,16,46,0.08)",
-            ))
-            fig_dia.add_hline(y=60, line_dash="dash", line_color="#353545", line_width=1,
-                              annotation_text="60%", annotation_font=dict(color="#353545", size=9))
-            chart_layout(fig_dia, height=280)
-            fig_dia.update_yaxes(title_text="%", range=[0, 108])
-            st.plotly_chart(fig_dia, use_container_width=True, config={"displayModeBar": False})
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # ── Fila 2: soporte · área ────────────────────────────────────────────────
-    c4, c5 = st.columns([1, 1])
-
-    with c4:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Efectividad por Soporte</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">% contactados por agente soporte</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-title">% Efectividad por soporte</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">% contactados exitosamente por agente</div>', unsafe_allow_html=True)
         if "Soporte" in df.columns and "Contactado" in df.columns:
             _panel_soporte_bar(df, "Soporte", "Contactado", "Contactado", accent, "nps_sop")
         st.markdown('</div>', unsafe_allow_html=True)
 
-    with c5:
+    with c3:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Distribución por área</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">Volumen de casos por área responsable</div>', unsafe_allow_html=True)
-        if "Area" in df.columns:
-            area_cnt = df["Area"].value_counts().reset_index()
-            area_cnt.columns = ["Area", "N"]
-            area_cnt["Pct"] = (area_cnt["N"] / area_cnt["N"].sum() * 100).round(1)
-            area_cnt = area_cnt.sort_values("N", ascending=True)
-            fig_area = go.Figure(go.Bar(
-                x=area_cnt["N"], y=area_cnt["Area"], orientation="h",
-                marker_color=accent,
-                text=area_cnt.apply(lambda r: f"{r['N']}  ({r['Pct']}%)", axis=1),
-                textposition="outside", textfont=dict(size=10, color=TEXT_COLOR),
-            ))
-            chart_layout(fig_area, height=max(200, len(area_cnt) * 28 + 50))
-            fig_area.update_layout(showlegend=False, margin=dict(l=8, r=110, t=14, b=8))
-            st.plotly_chart(fig_area, use_container_width=True, config={"displayModeBar": False})
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # ── Tendencia semanal por soporte ─────────────────────────────────────────
-    if "Soporte" in df.columns and "Contactado" in df.columns:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Tendencia semanal · Soporte</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">% efectividad de contacto por semana · top 6 agentes</div>', unsafe_allow_html=True)
-        _tendencia_semanal(df, "Soporte", "Contactado", "Contactado", accent)
+        st.markdown('<div class="panel-title">Tendencia semanal · top 6 soportes</div>', unsafe_allow_html=True)
+        st.markdown('<div class="panel-sub">% efectividad de contacto por semana ISO</div>', unsafe_allow_html=True)
+        if "Soporte" in df.columns and "Contactado" in df.columns:
+            _tendencia_semanal(df, "Soporte", "Contactado", "Contactado", accent)
         st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Ranking soporte ───────────────────────────────────────────────────────
