@@ -468,7 +468,7 @@ st.markdown(f"""
 
 # ── HELPERS COMPARTIDOS POR RENDERS ──────────────────────────────────────────
 
-def _panel_volumen_soporte(df, agent_col, accent):
+def _panel_volumen_soporte(df, agent_col, accent, key_sfx):
     """Bar horizontal de volumen (#órdenes) por soporte."""
     ag = df[agent_col].value_counts().reset_index()
     ag.columns = [agent_col, "N"]
@@ -486,7 +486,8 @@ def _panel_volumen_soporte(df, agent_col, accent):
     chart_layout(fig, height=max(200, len(ag) * 36 + 50))
     fig.update_xaxes(title_text="Órdenes")
     fig.update_layout(margin=dict(l=8, r=50, t=14, b=8), showlegend=False)
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False},
+                    key=f"vol_{key_sfx}")
 
 
 def _panel_soporte_bar(df, agent_col, metric_col, good_val, accent, key_sfx):
@@ -511,7 +512,8 @@ def _panel_soporte_bar(df, agent_col, metric_col, good_val, accent, key_sfx):
     chart_layout(fig, height=max(200, len(ag) * 36 + 50))
     fig.update_xaxes(range=[0, 125], title_text="%")
     fig.update_layout(margin=dict(l=8, r=130, t=14, b=8), showlegend=False)
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False},
+                    key=f"bar_{key_sfx}")
 
 
 def _panel_ranking_html(df, agent_col, metric_col, good_val, min_ord, accent, key_sfx):
@@ -543,7 +545,7 @@ def _panel_ranking_html(df, agent_col, metric_col, good_val, min_ord, accent, ke
         )
 
 
-def _tendencia_semanal(df, agent_col, metric_col, good_val, accent):
+def _tendencia_semanal(df, agent_col, metric_col, good_val, accent, key_sfx):
     """Línea de % efectividad semanal por agente (top 6 por volumen)."""
     if "Semana" not in df.columns or df.empty:
         return
@@ -569,7 +571,8 @@ def _tendencia_semanal(df, agent_col, metric_col, good_val, accent):
     chart_layout(fig, height=240)
     fig.update_yaxes(title_text="%", range=[0, 110])
     fig.update_xaxes(title_text="Semana ISO")
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False},
+                    key=f"tend_{key_sfx}")
 
 
 # ── RENDER: SEGUIMIENTO (Derivaciones y Oriente) ──────────────────────────────
@@ -651,7 +654,7 @@ def render_seguimiento(df, source_name, accent, min_ord):
         st.markdown('<div class="panel-title">Órdenes por soporte</div>', unsafe_allow_html=True)
         st.markdown('<div class="panel-sub">Volumen total gestionado por agente</div>', unsafe_allow_html=True)
         if "Soporte HAINTECH" in df.columns:
-            _panel_volumen_soporte(df, "Soporte HAINTECH", accent)
+            _panel_volumen_soporte(df, "Soporte HAINTECH", accent, f"seg_vol_{source_name}")
         st.markdown('</div>', unsafe_allow_html=True)
 
     with c2:
@@ -667,7 +670,7 @@ def render_seguimiento(df, source_name, accent, min_ord):
         st.markdown('<div class="panel-title">Tendencia semanal · top 6 soportes</div>', unsafe_allow_html=True)
         st.markdown('<div class="panel-sub">% completitud por semana ISO</div>', unsafe_allow_html=True)
         if "Soporte HAINTECH" in df.columns and COL_COMP in df.columns:
-            _tendencia_semanal(df, "Soporte HAINTECH", COL_COMP, "Si", accent)
+            _tendencia_semanal(df, "Soporte HAINTECH", COL_COMP, "Si", accent, f"seg_tend_{source_name}")
         st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Fila 2: derivaciones por soporte · gestión por soporte ────────────────
@@ -694,7 +697,8 @@ def render_seguimiento(df, source_name, accent, min_ord):
             chart_layout(fig_ds, height=max(200, len(d_sop) * 36 + 50))
             fig_ds.update_xaxes(title_text="Promedio derivaciones")
             fig_ds.update_layout(margin=dict(l=8, r=50, t=14, b=8), showlegend=False)
-            st.plotly_chart(fig_ds, use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(fig_ds, use_container_width=True, config={"displayModeBar": False},
+                            key=f"deriv_sop_{source_name}")
         st.markdown('</div>', unsafe_allow_html=True)
 
     with c5:
@@ -721,7 +725,8 @@ def render_seguimiento(df, source_name, accent, min_ord):
                 legend=dict(bgcolor=CHART_BG, orientation="h", y=-0.15,
                             xanchor="center", x=0.5, font=dict(size=10)),
             )
-            st.plotly_chart(fig_gs, use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(fig_gs, use_container_width=True, config={"displayModeBar": False},
+                            key=f"gest_sop_{source_name}")
         st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Ranking soporte HAINTECH ──────────────────────────────────────────────
@@ -784,7 +789,7 @@ def render_cert(df, accent, min_ord):
         st.markdown('<div class="panel-title">Órdenes por soporte</div>', unsafe_allow_html=True)
         st.markdown('<div class="panel-sub">Volumen total gestionado por agente</div>', unsafe_allow_html=True)
         if "Soporte HAINTECH" in df.columns:
-            _panel_volumen_soporte(df, "Soporte HAINTECH", accent)
+            _panel_volumen_soporte(df, "Soporte HAINTECH", accent, "cert_vol")
         st.markdown('</div>', unsafe_allow_html=True)
 
     with c2:
@@ -802,7 +807,7 @@ def render_cert(df, accent, min_ord):
         st.markdown('<div class="panel-sub">% completitud por semana ISO</div>', unsafe_allow_html=True)
         if "Soporte HAINTECH" in df.columns and "Estado Solicitud Final" in df.columns:
             _tendencia_semanal(df, "Soporte HAINTECH", "Estado Solicitud Final",
-                               "Completada correctamente", accent)
+                               "Completada correctamente", accent, "cert_tend")
         st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Fila 2: completitud por técnico ───────────────────────────────────────
@@ -880,7 +885,7 @@ def render_nps(df, accent, min_ord):
         st.markdown('<div class="panel-title">Órdenes por soporte</div>', unsafe_allow_html=True)
         st.markdown('<div class="panel-sub">Volumen total asignado por agente</div>', unsafe_allow_html=True)
         if "Soporte" in df.columns:
-            _panel_volumen_soporte(df, "Soporte", accent)
+            _panel_volumen_soporte(df, "Soporte", accent, "nps_vol")
         st.markdown('</div>', unsafe_allow_html=True)
 
     with c2:
@@ -896,7 +901,7 @@ def render_nps(df, accent, min_ord):
         st.markdown('<div class="panel-title">Tendencia semanal · top 6 soportes</div>', unsafe_allow_html=True)
         st.markdown('<div class="panel-sub">% efectividad de contacto por semana ISO</div>', unsafe_allow_html=True)
         if "Soporte" in df.columns and "Contactado" in df.columns:
-            _tendencia_semanal(df, "Soporte", "Contactado", "Contactado", accent)
+            _tendencia_semanal(df, "Soporte", "Contactado", "Contactado", accent, "nps_tend")
         st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Ranking soporte ───────────────────────────────────────────────────────
