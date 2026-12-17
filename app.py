@@ -404,35 +404,12 @@ df_nps     = apply_filters(df_nps_raw,     "Soporte")
 df_qa      = apply_filters(df_qa_raw,      "Soporte HAINTECH")
 
 
-# ── KPIs GLOBALES ─────────────────────────────────────────────────────────────
-def safe_sum(df, col, val):
-    return int((df[col] == val).sum()) if col in df.columns and not df.empty else 0
-
-
 total_deriv   = len(df_deriv)
 total_oriente = len(df_oriente)
 total_cert    = len(df_cert)
 total_nps     = len(df_nps)
 total_qa      = len(df_qa)
 total_global  = total_deriv + total_oriente + total_cert + total_nps + total_qa
-
-comp_deriv   = safe_sum(df_deriv,   COL_COMP,               "Si")
-comp_oriente = safe_sum(df_oriente, COL_COMP,               "Si")
-comp_cert    = safe_sum(df_cert,    "Estado Solicitud Final","Completada correctamente")
-comp_nps     = safe_sum(df_nps,     "Contactado",           "Contactado")
-comp_qa      = safe_sum(df_qa,      COL_COMP,               "Si")
-total_comp   = comp_deriv + comp_oriente + comp_cert + comp_nps + comp_qa
-
-pct_global   = round(total_comp / total_global * 100, 1) if total_global else 0
-kpi_color    = rank_color(pct_global)
-
-agents_activos = len(set(
-    df_deriv["Soporte HAINTECH"].dropna().unique().tolist() +
-    df_oriente["Soporte HAINTECH"].dropna().unique().tolist() +
-    df_cert["Soporte HAINTECH"].dropna().unique().tolist() +
-    df_nps["Soporte"].dropna().unique().tolist() +
-    (df_qa["Soporte HAINTECH"].dropna().unique().tolist() if "Soporte HAINTECH" in df_qa.columns else [])
-) - {"nan"})
 
 periodo = f"{start.strftime('%d/%m/%Y')} → {end.strftime('%d/%m/%Y')}"
 
@@ -448,56 +425,6 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
-# ── KPI STRIP ─────────────────────────────────────────────────────────────────
-st.markdown(f"""
-<div class="kpi-grid">
-  <div class="kpi-card" style="border-color:{ACC_GLOBAL}">
-    <div class="kpi-value" style="color:{ACC_GLOBAL}">{total_global:,}</div>
-    <div class="kpi-label">Total registros</div>
-    <div class="kpi-dot" style="background:{ACC_GLOBAL}"></div>
-  </div>
-  <div class="kpi-card" style="border-color:#0F9B8E">
-    <div class="kpi-value" style="color:#0F9B8E">{total_comp:,}</div>
-    <div class="kpi-label">Exitosos (global)</div>
-    <div class="kpi-dot" style="background:#0F9B8E"></div>
-  </div>
-  <div class="kpi-card" style="border-color:{kpi_color}">
-    <div class="kpi-value" style="color:{kpi_color}">{pct_global}%</div>
-    <div class="kpi-label">% Efectividad global</div>
-    <div class="kpi-dot" style="background:{kpi_color}"></div>
-  </div>
-  <div class="kpi-card" style="border-color:#7F77DD">
-    <div class="kpi-value" style="color:#7F77DD">{agents_activos}</div>
-    <div class="kpi-label">Agentes activos</div>
-    <div class="kpi-dot" style="background:#7F77DD"></div>
-  </div>
-  <div class="kpi-card" style="border-color:{ACC_DERIV}">
-    <div class="kpi-value" style="color:{ACC_DERIV}">{total_deriv}</div>
-    <div class="kpi-label">Derivaciones</div>
-    <div class="kpi-dot" style="background:{ACC_DERIV}"></div>
-  </div>
-  <div class="kpi-card" style="border-color:{ACC_ORIENTE}">
-    <div class="kpi-value" style="color:{ACC_ORIENTE}">{total_oriente}</div>
-    <div class="kpi-label">Oriente</div>
-    <div class="kpi-dot" style="background:{ACC_ORIENTE}"></div>
-  </div>
-  <div class="kpi-card" style="border-color:{ACC_CERT}">
-    <div class="kpi-value" style="color:{ACC_CERT}">{total_cert}</div>
-    <div class="kpi-label">EQ Cero</div>
-    <div class="kpi-dot" style="background:{ACC_CERT}"></div>
-  </div>
-  <div class="kpi-card" style="border-color:{ACC_NPS}">
-    <div class="kpi-value" style="color:{ACC_NPS}">{total_nps}</div>
-    <div class="kpi-label">NPS Claro</div>
-    <div class="kpi-dot" style="background:{ACC_NPS}"></div>
-  </div>
-  <div class="kpi-card" style="border-color:{ACC_QA}">
-    <div class="kpi-value" style="color:{ACC_QA}">{total_qa}</div>
-    <div class="kpi-label">QA Migración</div>
-    <div class="kpi-dot" style="background:{ACC_QA}"></div>
-  </div>
-</div>
-""", unsafe_allow_html=True)
 
 
 # ── HELPERS COMPARTIDOS POR RENDERS ──────────────────────────────────────────
