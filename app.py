@@ -532,9 +532,9 @@ def _panel_efectividad_fuentes(label, df, metric_col, good_val):
         estado = row["Estado"]
         cnt    = int(row["Cantidad"])
         es_ef  = estado == good_val
-        # PE por fila = efectivas en este grupo / total del grupo × 100
+        # PE por fila = efectivas en este grupo / total general × 100
         ef_en_grupo  = cnt if es_ef else 0
-        pe_fila      = round(ef_en_grupo / cnt * 100, 1) if cnt else 0.0
+        pe_fila      = round(ef_en_grupo / total * 100, 1) if total else 0.0
         rows.append({
             "Estado":        estado,
             "Tipo":          "Efectiva" if es_ef else "No efectiva",
