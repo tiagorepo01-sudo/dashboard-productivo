@@ -550,9 +550,9 @@ def _panel_efectividad_fuentes():
     styled = (
         df_tabla.style
         .apply(_highlight_total, axis=1)
-        .applymap(_color_ef,  subset=["Efectivas"])
-        .applymap(_color_nef, subset=["No efectivas"])
-        .applymap(_color_tot, subset=["Total órdenes"])
+        .map(_color_ef,  subset=["Efectivas"])
+        .map(_color_nef, subset=["No efectivas"])
+        .map(_color_tot, subset=["Total órdenes"])
         .format({"Efectivas": "{:,}", "No efectivas": "{:,}", "Total órdenes": "{:,}", "% Efectividad": "{:.1f}%"})
         .hide(axis="index")
     )
