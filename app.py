@@ -506,68 +506,77 @@ def _panel_ranking_html(df, agent_col, metric_col, good_val, min_ord, accent, ke
         )
 
 
-def _panel_efectividad_fuentes():
-    """Tabla consolidada de efectividad por fuente — componentes nativos Streamlit."""
-    sources = [
-        {"label": "Seguimiento Oriente",     "df": df_oriente, "metric_col": COL_COMP,                "good_val": "Si"},
-        {"label": "Certificación EQ Cero",   "df": df_cert,    "metric_col": "Estado Solicitud Final", "good_val": "Completada correctamente"},
-        {"label": "NPS Claro",               "df": df_nps,     "metric_col": "Contactado",             "good_val": "Contactado"},
-        {"label": "QA Migración",            "df": df_qa,      "metric_col": COL_COMP,                "good_val": "Si"},
-        {"label": "Seguimiento Derivaciones","df": df_deriv,   "metric_col": COL_COMP,                "good_val": "Si"},
-    ]
+def _panel_efectividad_fuentes(label, df, metric_col, good_val):
+    """Tabla de efectividad para la fuente activa — componentes nativos Streamlit."""
+    if df.empty or metric_col not in df.columns:
+        st.info("Sin datos para los filtros seleccionados.")
+        return
+
+    # Desglose por valor del campo de estado
+    conteo = df[metric_col].fillna("(sin valor)").value_counts().reset_index()
+    conteo.columns = ["Estado", "Cantidad"]
+    conteo = conteo.sort_values("Cantidad", ascending=False).reset_index(drop=True)
+    total = len(df)
+    ef    = int((df[metric_col] == good_val).sum())
+    no_ef = total - ef
+    pct   = round(ef / total * 100, 1) if total else 0.0
 
     rows = []
-    for src in sources:
-        df_s = src["df"]
-        tot = len(df_s)
-        ef = int((df_s[src["metric_col"]] == src["good_val"]).sum()) if tot > 0 and src["metric_col"] in df_s.columns else 0
-        no_ef = tot - ef
-        pct = round(ef / tot * 100, 1) if tot else 0.0
-        rows.append({"Fuente": src["label"], "Efectivas": ef, "No efectivas": no_ef, "Total órdenes": tot, "% Efectividad": pct})
-
-    total_ef  = sum(r["Efectivas"]     for r in rows)
-    total_nef = sum(r["No efectivas"]  for r in rows)
-    total_tot = total_ef + total_nef
-    rows.append({"Fuente": "▶ TOTAL GENERAL", "Efectivas": total_ef, "No efectivas": total_nef, "Total órdenes": total_tot,
-                 "% Efectividad": round(total_ef / total_tot * 100, 1) if total_tot else 0.0})
+    for _, row in conteo.iterrows():
+        es_ef = row["Estado"] == good_val
+        rows.append({
+            "Estado":         row["Estado"],
+            "Tipo":           "Efectiva" if es_ef else "No efectiva",
+            "Cantidad":       int(row["Cantidad"]),
+            "% sobre total":  round(row["Cantidad"] / total * 100, 1) if total else 0.0,
+        })
+    rows.append({
+        "Estado":        "▶ TOTAL",
+        "Tipo":          f"{ef:,} ef. / {no_ef:,} no ef.",
+        "Cantidad":      total,
+        "% sobre total": 100.0,
+    })
 
     df_tabla = pd.DataFrame(rows)
 
-    def _color_ef(val):
-        return "color: #0F9B8E; font-weight: bold"
-
-    def _color_nef(val):
-        return "color: #C83050; font-weight: bold"
-
-    def _color_tot(val):
+    def _color_tipo(val):
+        if val == "Efectiva":   return "color: #0F9B8E; font-weight: bold"
+        if val == "No efectiva": return "color: #C83050; font-weight: bold"
         return "color: #1D6FE8; font-weight: bold"
 
+    def _color_cant(val):
+        return "color: #D0D0E0; font-weight: bold"
+
     def _highlight_total(row):
-        if "TOTAL GENERAL" in str(row["Fuente"]):
+        if "TOTAL" in str(row["Estado"]):
             return ["background-color: #111120; font-weight: bold"] * len(row)
         return [""] * len(row)
 
     styled = (
         df_tabla.style
         .apply(_highlight_total, axis=1)
-        .map(_color_ef,  subset=["Efectivas"])
-        .map(_color_nef, subset=["No efectivas"])
-        .map(_color_tot, subset=["Total órdenes"])
-        .format({"Efectivas": "{:,}", "No efectivas": "{:,}", "Total órdenes": "{:,}", "% Efectividad": "{:.1f}%"})
+        .map(_color_tipo, subset=["Tipo"])
+        .map(_color_cant, subset=["Cantidad"])
+        .format({"Cantidad": "{:,}", "% sobre total": "{:.1f}%"})
         .hide(axis="index")
     )
+
+    # Métricas resumen arriba de la tabla
+    ca, cb, cc = st.columns(3)
+    ca.metric("Efectivas",    f"{ef:,}",    f"{pct}%")
+    cb.metric("No efectivas", f"{no_ef:,}", f"{round(100-pct,1)}%")
+    cc.metric("Total",        f"{total:,}")
 
     st.dataframe(
         styled,
         use_container_width=True,
         hide_index=True,
         column_config={
-            "Fuente":          st.column_config.TextColumn("Fuente"),
-            "Efectivas":       st.column_config.NumberColumn("Efectivas",    format="%d"),
-            "No efectivas":    st.column_config.NumberColumn("No efectivas", format="%d"),
-            "Total órdenes":   st.column_config.NumberColumn("Total",        format="%d"),
-            "% Efectividad":   st.column_config.ProgressColumn(
-                                   "% Efectividad", format="%.1f%%", min_value=0, max_value=100),
+            "Estado":        st.column_config.TextColumn("Estado"),
+            "Tipo":          st.column_config.TextColumn("Tipo"),
+            "Cantidad":      st.column_config.NumberColumn("Cantidad",      format="%d"),
+            "% sobre total": st.column_config.ProgressColumn(
+                                 "% sobre total", format="%.1f%%", min_value=0, max_value=100),
         },
     )
 
@@ -662,11 +671,11 @@ def render_seguimiento(df, source_name, accent, min_ord):
             _panel_soporte_bar(df, "Soporte HAINTECH", COL_COMP, "Si", accent, f"seg_sop_{source_name}")
         st.markdown('</div>', unsafe_allow_html=True)
 
-    # ── Efectividad por fuente (ancho completo) ───────────────────────────────
+    # ── Efectividad (ancho completo) ──────────────────────────────────────────
     st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-    st.markdown('<div class="panel-title">Efectividad de órdenes por fuente</div>', unsafe_allow_html=True)
-    st.markdown('<div class="panel-sub">Consolidado de todas las fuentes · filtros aplicados</div>', unsafe_allow_html=True)
-    _panel_efectividad_fuentes()
+    st.markdown(f'<div class="panel-title">Efectividad de órdenes · {source_name}</div>', unsafe_allow_html=True)
+    st.markdown('<div class="panel-sub">Desglose por estado · filtros aplicados</div>', unsafe_allow_html=True)
+    _panel_efectividad_fuentes(source_name, df, COL_COMP, "Si")
     st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Fila 2: derivaciones por soporte · gestión por soporte ────────────────
@@ -797,11 +806,11 @@ def render_cert(df, accent, min_ord):
                                "Completada correctamente", accent, "cert_sop")
         st.markdown('</div>', unsafe_allow_html=True)
 
-    # ── Efectividad por fuente (ancho completo) ───────────────────────────────
+    # ── Efectividad (ancho completo) ──────────────────────────────────────────
     st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-    st.markdown('<div class="panel-title">Efectividad de órdenes por fuente</div>', unsafe_allow_html=True)
-    st.markdown('<div class="panel-sub">Consolidado de todas las fuentes · filtros aplicados</div>', unsafe_allow_html=True)
-    _panel_efectividad_fuentes()
+    st.markdown('<div class="panel-title">Efectividad de órdenes · Certificación EQ Cero</div>', unsafe_allow_html=True)
+    st.markdown('<div class="panel-sub">Desglose por estado · filtros aplicados</div>', unsafe_allow_html=True)
+    _panel_efectividad_fuentes("Certificación EQ Cero", df, "Estado Solicitud Final", "Completada correctamente")
     st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Fila 2: completitud por técnico ───────────────────────────────────────
@@ -890,11 +899,11 @@ def render_nps(df, accent, min_ord):
             _panel_soporte_bar(df, "Soporte", "Contactado", "Contactado", accent, "nps_sop")
         st.markdown('</div>', unsafe_allow_html=True)
 
-    # ── Efectividad por fuente (ancho completo) ───────────────────────────────
+    # ── Efectividad (ancho completo) ──────────────────────────────────────────
     st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-    st.markdown('<div class="panel-title">Efectividad de órdenes por fuente</div>', unsafe_allow_html=True)
-    st.markdown('<div class="panel-sub">Consolidado de todas las fuentes · filtros aplicados</div>', unsafe_allow_html=True)
-    _panel_efectividad_fuentes()
+    st.markdown('<div class="panel-title">Efectividad de órdenes · NPS Claro</div>', unsafe_allow_html=True)
+    st.markdown('<div class="panel-sub">Desglose por estado · filtros aplicados</div>', unsafe_allow_html=True)
+    _panel_efectividad_fuentes("NPS Claro", df, "Contactado", "Contactado")
     st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Ranking soporte ───────────────────────────────────────────────────────
@@ -973,11 +982,11 @@ def render_qa(df, accent, min_ord):
             _panel_soporte_bar(df, "Soporte HAINTECH", COL_COMP, "Si", accent, "qa_sop")
         st.markdown('</div>', unsafe_allow_html=True)
 
-    # ── Efectividad por fuente (ancho completo) ───────────────────────────────
+    # ── Efectividad (ancho completo) ──────────────────────────────────────────
     st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-    st.markdown('<div class="panel-title">Efectividad de órdenes por fuente</div>', unsafe_allow_html=True)
-    st.markdown('<div class="panel-sub">Consolidado de todas las fuentes · filtros aplicados</div>', unsafe_allow_html=True)
-    _panel_efectividad_fuentes()
+    st.markdown('<div class="panel-title">Efectividad de órdenes · QA Migración</div>', unsafe_allow_html=True)
+    st.markdown('<div class="panel-sub">Desglose por estado · filtros aplicados</div>', unsafe_allow_html=True)
+    _panel_efectividad_fuentes("QA Migración", df, COL_COMP, "Si")
     st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Fila 2: % intervención por soporte ────────────────────────────────────
