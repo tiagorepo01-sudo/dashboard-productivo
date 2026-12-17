@@ -507,84 +507,69 @@ def _panel_ranking_html(df, agent_col, metric_col, good_val, min_ord, accent, ke
 
 
 def _panel_efectividad_fuentes():
-    """Tabla consolidada de efectividad de órdenes por fuente (todas las fuentes, filtros aplicados)."""
+    """Tabla consolidada de efectividad por fuente — componentes nativos Streamlit."""
     sources = [
-        {"label": "Seguimiento Oriente",     "df": df_oriente, "metric_col": COL_COMP,                "good_val": "Si",                       "accent": ACC_ORIENTE},
-        {"label": "Certificación EQ Cero",   "df": df_cert,    "metric_col": "Estado Solicitud Final", "good_val": "Completada correctamente",  "accent": ACC_CERT},
-        {"label": "NPS Claro",               "df": df_nps,     "metric_col": "Contactado",             "good_val": "Contactado",               "accent": ACC_NPS},
-        {"label": "QA Migración",            "df": df_qa,      "metric_col": COL_COMP,                "good_val": "Si",                       "accent": ACC_QA},
-        {"label": "Seguimiento Derivaciones","df": df_deriv,   "metric_col": COL_COMP,                "good_val": "Si",                       "accent": ACC_DERIV},
+        {"label": "Seguimiento Oriente",     "df": df_oriente, "metric_col": COL_COMP,                "good_val": "Si"},
+        {"label": "Certificación EQ Cero",   "df": df_cert,    "metric_col": "Estado Solicitud Final", "good_val": "Completada correctamente"},
+        {"label": "NPS Claro",               "df": df_nps,     "metric_col": "Contactado",             "good_val": "Contactado"},
+        {"label": "QA Migración",            "df": df_qa,      "metric_col": COL_COMP,                "good_val": "Si"},
+        {"label": "Seguimiento Derivaciones","df": df_deriv,   "metric_col": COL_COMP,                "good_val": "Si"},
     ]
 
-    rows_html = ""
-    total_ef = total_no_ef = total_tot = 0
-
+    rows = []
     for src in sources:
         df_s = src["df"]
         tot = len(df_s)
-        if tot == 0:
-            ef = no_ef = 0
-            pct = 0.0
-        else:
-            ef = int((df_s[src["metric_col"]] == src["good_val"]).sum()) if src["metric_col"] in df_s.columns else 0
-            no_ef = tot - ef
-            pct = round(ef / tot * 100, 1)
-        total_ef += ef
-        total_no_ef += no_ef
-        total_tot += tot
-        pct_color = rank_color(pct)
-        bar_w = min(int(pct), 100)
-        rows_html += f"""
-        <tr>
-          <td style="padding:8px 10px;border-bottom:1px solid #1C1C2C">
-            <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:{src['accent']};margin-right:7px;vertical-align:middle"></span>
-            <span style="color:#D0D0E0;font-size:12px">{src['label']}</span>
-          </td>
-          <td style="padding:8px 10px;border-bottom:1px solid #1C1C2C;text-align:right;color:#0F9B8E;font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:700">{ef:,}</td>
-          <td style="padding:8px 10px;border-bottom:1px solid #1C1C2C;text-align:right;color:#C83050;font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:700">{no_ef:,}</td>
-          <td style="padding:8px 10px;border-bottom:1px solid #1C1C2C;text-align:right;color:#1D6FE8;font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:700">{tot:,}</td>
-          <td style="padding:8px 10px;border-bottom:1px solid #1C1C2C;text-align:right">
-            <span style="color:{pct_color};font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700">{pct}%</span>
-            <div style="margin-top:4px;height:3px;background:#1C1C2C;border-radius:2px;overflow:hidden">
-              <div style="width:{bar_w}%;height:100%;background:{pct_color};border-radius:2px"></div>
-            </div>
-          </td>
-        </tr>"""
+        ef = int((df_s[src["metric_col"]] == src["good_val"]).sum()) if tot > 0 and src["metric_col"] in df_s.columns else 0
+        no_ef = tot - ef
+        pct = round(ef / tot * 100, 1) if tot else 0.0
+        rows.append({"Fuente": src["label"], "Efectivas": ef, "No efectivas": no_ef, "Total órdenes": tot, "% Efectividad": pct})
 
-    tot_pct = round(total_ef / total_tot * 100, 1) if total_tot else 0.0
-    tot_pct_color = rank_color(tot_pct)
-    tot_bar_w = min(int(tot_pct), 100)
-    total_row = f"""
-        <tr style="background:#111120;border-top:2px solid #2A2A3C">
-          <td style="padding:10px 10px;font-family:'Barlow Condensed',sans-serif;font-size:11px;font-weight:700;color:#6A6A85;letter-spacing:0.1em;text-transform:uppercase">TOTAL GENERAL</td>
-          <td style="padding:10px 10px;text-align:right;color:#0F9B8E;font-family:'Barlow Condensed',sans-serif;font-size:17px;font-weight:700">{total_ef:,}</td>
-          <td style="padding:10px 10px;text-align:right;color:#C83050;font-family:'Barlow Condensed',sans-serif;font-size:17px;font-weight:700">{total_no_ef:,}</td>
-          <td style="padding:10px 10px;text-align:right;color:#1D6FE8;font-family:'Barlow Condensed',sans-serif;font-size:17px;font-weight:700">{total_tot:,}</td>
-          <td style="padding:10px 10px;text-align:right">
-            <span style="color:{tot_pct_color};font-family:'Barlow Condensed',sans-serif;font-size:19px;font-weight:700">{tot_pct}%</span>
-            <div style="margin-top:4px;height:4px;background:#1C1C2C;border-radius:2px;overflow:hidden">
-              <div style="width:{tot_bar_w}%;height:100%;background:{tot_pct_color};border-radius:2px"></div>
-            </div>
-          </td>
-        </tr>"""
+    total_ef  = sum(r["Efectivas"]     for r in rows)
+    total_nef = sum(r["No efectivas"]  for r in rows)
+    total_tot = total_ef + total_nef
+    rows.append({"Fuente": "▶ TOTAL GENERAL", "Efectivas": total_ef, "No efectivas": total_nef, "Total órdenes": total_tot,
+                 "% Efectividad": round(total_ef / total_tot * 100, 1) if total_tot else 0.0})
 
-    st.markdown(f"""
-    <table style="width:100%;border-collapse:collapse;background:#0D0D1A">
-      <thead>
-        <tr style="background:#111120">
-          <th style="padding:8px 10px;text-align:left;font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;color:#6A6A85;letter-spacing:0.1em;text-transform:uppercase;border-bottom:2px solid #1C1C2C">Fuente</th>
-          <th style="padding:8px 10px;text-align:right;font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;color:#0F9B8E;letter-spacing:0.1em;text-transform:uppercase;border-bottom:2px solid #1C1C2C">Efectivas</th>
-          <th style="padding:8px 10px;text-align:right;font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;color:#C83050;letter-spacing:0.1em;text-transform:uppercase;border-bottom:2px solid #1C1C2C">No efectivas</th>
-          <th style="padding:8px 10px;text-align:right;font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;color:#1D6FE8;letter-spacing:0.1em;text-transform:uppercase;border-bottom:2px solid #1C1C2C">Total</th>
-          <th style="padding:8px 10px;text-align:right;font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;color:#8A8A9A;letter-spacing:0.1em;text-transform:uppercase;border-bottom:2px solid #1C1C2C">% Efectividad</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows_html}
-        {total_row}
-      </tbody>
-    </table>
-    """, unsafe_allow_html=True)
+    df_tabla = pd.DataFrame(rows)
+
+    def _color_ef(val):
+        return "color: #0F9B8E; font-weight: bold"
+
+    def _color_nef(val):
+        return "color: #C83050; font-weight: bold"
+
+    def _color_tot(val):
+        return "color: #1D6FE8; font-weight: bold"
+
+    def _highlight_total(row):
+        if "TOTAL GENERAL" in str(row["Fuente"]):
+            return ["background-color: #111120; font-weight: bold"] * len(row)
+        return [""] * len(row)
+
+    styled = (
+        df_tabla.style
+        .apply(_highlight_total, axis=1)
+        .applymap(_color_ef,  subset=["Efectivas"])
+        .applymap(_color_nef, subset=["No efectivas"])
+        .applymap(_color_tot, subset=["Total órdenes"])
+        .format({"Efectivas": "{:,}", "No efectivas": "{:,}", "Total órdenes": "{:,}", "% Efectividad": "{:.1f}%"})
+        .hide(axis="index")
+    )
+
+    st.dataframe(
+        styled,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "Fuente":          st.column_config.TextColumn("Fuente"),
+            "Efectivas":       st.column_config.NumberColumn("Efectivas",    format="%d"),
+            "No efectivas":    st.column_config.NumberColumn("No efectivas", format="%d"),
+            "Total órdenes":   st.column_config.NumberColumn("Total",        format="%d"),
+            "% Efectividad":   st.column_config.ProgressColumn(
+                                   "% Efectividad", format="%.1f%%", min_value=0, max_value=100),
+        },
+    )
 
 
 # ── RENDER: SEGUIMIENTO (Derivaciones y Oriente) ──────────────────────────────
