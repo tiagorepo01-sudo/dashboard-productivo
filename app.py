@@ -970,19 +970,19 @@ def render_qa(df, accent, min_ord):
 
 
 # ── TABS ──────────────────────────────────────────────────────────────────────
-tab_d, tab_o, tab_c, tab_n, tab_qa = st.tabs([
-    f"📋  Seguimiento Derivaciones  ({total_deriv})",
+tab_o, tab_c, tab_n, tab_qa, tab_d = st.tabs([
     f"🗺  Seguimiento Oriente  ({total_oriente})",
     f"🔧  Certificación EQ Cero  ({total_cert})",
     f"📞  NPS Claro  ({total_nps})",
     f"🔍  QA Migración  ({total_qa})",
+    f"📋  Seguimiento Derivaciones  ({total_deriv})",
 ])
-
-with tab_d:
-    render_seguimiento(df_deriv, "Derivaciones", ACC_DERIV, min_ordenes)
 
 with tab_o:
     render_seguimiento(df_oriente, "Oriente", ACC_ORIENTE, min_ordenes)
+
+with tab_d:
+    render_seguimiento(df_deriv, "Derivaciones", ACC_DERIV, min_ordenes)
 
 with tab_c:
     render_cert(df_cert, ACC_CERT, min_ordenes)
