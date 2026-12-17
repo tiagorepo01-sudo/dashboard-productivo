@@ -506,102 +506,96 @@ def _panel_ranking_html(df, agent_col, metric_col, good_val, min_ord, accent, ke
         )
 
 
-def _panel_efectividad_fuentes(label, df, metric_col, good_val):
-    """Tabla de efectividad para la fuente activa. PE = efectivas/total × 100. PG pendiente."""
-    if df.empty or metric_col not in df.columns:
+def _panel_efectividad_fuentes(label, df, metric_col, good_val, agent_col="Soporte HAINTECH"):
+    """Tabla de efectividad agrupada por Soporte HAINTECH. PE = ef_soporte/total_soporte × 100."""
+    if df.empty or metric_col not in df.columns or agent_col not in df.columns:
         st.info("Sin datos para los filtros seleccionados.")
         return
 
     # ── Totales globales ──────────────────────────────────────────────────────
-    serie  = df[metric_col].fillna("(sin valor)")
-    total  = len(df)
-    ef     = int((df[metric_col] == good_val).sum())
-    no_ef  = total - ef
-    pct    = round(ef / total * 100, 1) if total else 0.0
+    total_g  = len(df)
+    ef_g     = int((df[metric_col] == good_val).sum())
+    no_ef_g  = total_g - ef_g
+    pct_g    = round(ef_g / total_g * 100, 1) if total_g else 0.0
 
-    # PE global = % efectividad total del conjunto filtrado
-    pe_global = round(ef / total * 100, 1) if total else 0.0
-
-    # ── Desglose por estado ───────────────────────────────────────────────────
-    conteo = serie.value_counts().reset_index()
-    conteo.columns = ["Estado", "Cantidad"]
-    conteo = conteo.sort_values("Cantidad", ascending=False).reset_index(drop=True)
+    # ── Ranking por soporte (reutiliza compute_rank) ──────────────────────────
+    rank = compute_rank(df, agent_col, metric_col, good_val)
+    rank = rank[rank["Total"] > 0].sort_values("Pct", ascending=False).reset_index(drop=True)
 
     rows = []
-    for _, row in conteo.iterrows():
-        estado = row["Estado"]
-        cnt    = int(row["Cantidad"])
-        es_ef  = estado == good_val
-        # PE por fila = efectivas en este grupo / total general × 100
-        ef_en_grupo  = cnt if es_ef else 0
-        pe_fila      = round(ef_en_grupo / total * 100, 1) if total else 0.0
+    for _, r in rank.iterrows():
+        ef_s   = int(r["Exitosas"])
+        tot_s  = int(r["Total"])
+        no_s   = int(r["No_Exitosas"])
+        pe_s   = round(ef_s / tot_s * 100, 1) if tot_s else 0.0
         rows.append({
-            "Estado":        estado,
-            "Tipo":          "Efectiva" if es_ef else "No efectiva",
-            "Cantidad":      cnt,
-            "% sobre total": round(cnt / total * 100, 1) if total else 0.0,
-            "PG":            "—",
-            "PE":            f"{pe_fila:.1f}%",
+            "Soporte":          r[agent_col],
+            "Efectivas":        ef_s,
+            "No efectivas":     no_s,
+            "Total órdenes":    tot_s,
+            "PG":               "—",
+            "PE":               f"{pe_s:.1f}%",
         })
 
     rows.append({
-        "Estado":        "▶ TOTAL",
-        "Tipo":          f"{ef:,} ef. / {no_ef:,} no ef.",
-        "Cantidad":      total,
-        "% sobre total": 100.0,
+        "Soporte":       "▶ TOTAL GENERAL",
+        "Efectivas":     ef_g,
+        "No efectivas":  no_ef_g,
+        "Total órdenes": total_g,
         "PG":            "—",
-        "PE":            f"{pe_global:.1f}%",
+        "PE":            f"{pct_g:.1f}%",
     })
 
     df_tabla = pd.DataFrame(rows)
 
-    def _color_tipo(val):
-        if val == "Efectiva":    return "color: #0F9B8E; font-weight: bold"
-        if val == "No efectiva": return "color: #C83050; font-weight: bold"
-        return "color: #1D6FE8; font-weight: bold"
-
     def _color_pe(val):
         try:
             v = float(str(val).replace("%", ""))
-            if v >= 60:  return "color: #0F9B8E; font-weight: bold"
-            if v >= 40:  return "color: #BA7517; font-weight: bold"
-            if v > 0:    return "color: #C83050; font-weight: bold"
+            if v >= 60: return "color: #0F9B8E; font-weight: bold"
+            if v >= 40: return "color: #BA7517; font-weight: bold"
+            return "color: #C83050; font-weight: bold"
         except (ValueError, TypeError):
-            pass
-        return "color: #6A6A85"
+            return "color: #6A6A85"
+
+    def _color_ef(val):
+        return "color: #0F9B8E; font-weight: bold"
+
+    def _color_nef(val):
+        return "color: #C83050; font-weight: bold"
 
     def _highlight_total(row):
-        if "TOTAL" in str(row["Estado"]):
+        if "TOTAL" in str(row["Soporte"]):
             return ["background-color: #111120; font-weight: bold"] * len(row)
         return [""] * len(row)
 
     styled = (
         df_tabla.style
         .apply(_highlight_total, axis=1)
-        .map(_color_tipo, subset=["Tipo"])
-        .map(_color_pe,   subset=["PE"])
-        .format({"Cantidad": "{:,}", "% sobre total": "{:.1f}%"})
+        .map(_color_ef,  subset=["Efectivas"])
+        .map(_color_nef, subset=["No efectivas"])
+        .map(_color_pe,  subset=["PE"])
+        .format({"Efectivas": "{:,}", "No efectivas": "{:,}", "Total órdenes": "{:,}"})
         .hide(axis="index")
     )
 
     # ── Métricas resumen ──────────────────────────────────────────────────────
     ca, cb, cc = st.columns(3)
-    ca.metric("Efectivas",    f"{ef:,}",    f"{pct}%")
-    cb.metric("No efectivas", f"{no_ef:,}", f"{round(100 - pct, 1)}%")
-    cc.metric("Total",        f"{total:,}")
+    ca.metric("Efectivas",    f"{ef_g:,}",    f"{pct_g}%")
+    cb.metric("No efectivas", f"{no_ef_g:,}", f"{round(100 - pct_g, 1)}%")
+    cc.metric("Total",        f"{total_g:,}")
 
     st.dataframe(
         styled,
         use_container_width=True,
         hide_index=True,
         column_config={
-            "Estado":        st.column_config.TextColumn("Estado"),
-            "Tipo":          st.column_config.TextColumn("Tipo"),
-            "Cantidad":      st.column_config.NumberColumn("Cantidad", format="%d"),
-            "% sobre total": st.column_config.ProgressColumn(
-                                 "% sobre total", format="%.1f%%", min_value=0, max_value=100),
+            "Soporte":       st.column_config.TextColumn("Soporte HAINTECH"),
+            "Efectivas":     st.column_config.NumberColumn("Efectivas",     format="%d"),
+            "No efectivas":  st.column_config.NumberColumn("No efectivas",  format="%d"),
+            "Total órdenes": st.column_config.NumberColumn("Total órdenes", format="%d"),
             "PG":            st.column_config.TextColumn("PG"),
-            "PE":            st.column_config.TextColumn("PE"),
+            "PE":            st.column_config.ProgressColumn(
+                                 "PE", format="%.1f%%", min_value=0, max_value=100),
         },
     )
 
@@ -928,7 +922,7 @@ def render_nps(df, accent, min_ord):
     st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
     st.markdown('<div class="panel-title">Efectividad de órdenes · NPS Claro</div>', unsafe_allow_html=True)
     st.markdown('<div class="panel-sub">Desglose por estado · filtros aplicados</div>', unsafe_allow_html=True)
-    _panel_efectividad_fuentes("NPS Claro", df, "Contactado", "Contactado")
+    _panel_efectividad_fuentes("NPS Claro", df, "Contactado", "Contactado", agent_col="Soporte")
     st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Ranking soporte ───────────────────────────────────────────────────────
