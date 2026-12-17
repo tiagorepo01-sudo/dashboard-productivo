@@ -524,44 +524,41 @@ def _panel_efectividad_fuentes(label, df, metric_col, good_val, agent_col="Sopor
 
     rows = []
     for _, r in rank.iterrows():
-        ef_s   = int(r["Exitosas"])
-        tot_s  = int(r["Total"])
-        no_s   = int(r["No_Exitosas"])
-        pe_s   = round(ef_s / tot_s * 100, 1) if tot_s else 0.0
+        ef_s  = int(r["Exitosas"])
+        tot_s = int(r["Total"])
+        no_s  = int(r["No_Exitosas"])
+        # PE = efectivas_soporte / total_soporte × 100  (float, NO string)
+        pe_s  = round(ef_s / tot_s * 100, 2) if tot_s else 0.0
         rows.append({
-            "Soporte":          r[agent_col],
-            "Efectivas":        ef_s,
-            "No efectivas":     no_s,
-            "Total órdenes":    tot_s,
-            "PG":               "—",
-            "PE":               f"{pe_s:.1f}%",
+            "Soporte":       r[agent_col],
+            "Efectivas":     ef_s,
+            "No efectivas":  no_s,
+            "Total órdenes": tot_s,
+            "PG":            "—",
+            "PE":            pe_s,          # float 0-100
         })
 
+    # TOTAL GENERAL: suma ef / suma total (nunca promedio de porcentajes)
+    pe_total = round(ef_g / total_g * 100, 2) if total_g else 0.0
     rows.append({
         "Soporte":       "▶ TOTAL GENERAL",
         "Efectivas":     ef_g,
         "No efectivas":  no_ef_g,
         "Total órdenes": total_g,
         "PG":            "—",
-        "PE":            f"{pct_g:.1f}%",
+        "PE":            pe_total,          # float 0-100
     })
 
     df_tabla = pd.DataFrame(rows)
 
     def _color_pe(val):
         try:
-            v = float(str(val).replace("%", ""))
+            v = float(val)
             if v >= 60: return "color: #0F9B8E; font-weight: bold"
             if v >= 40: return "color: #BA7517; font-weight: bold"
             return "color: #C83050; font-weight: bold"
         except (ValueError, TypeError):
             return "color: #6A6A85"
-
-    def _color_ef(val):
-        return "color: #0F9B8E; font-weight: bold"
-
-    def _color_nef(val):
-        return "color: #C83050; font-weight: bold"
 
     def _highlight_total(row):
         if "TOTAL" in str(row["Soporte"]):
@@ -571,17 +568,22 @@ def _panel_efectividad_fuentes(label, df, metric_col, good_val, agent_col="Sopor
     styled = (
         df_tabla.style
         .apply(_highlight_total, axis=1)
-        .map(_color_ef,  subset=["Efectivas"])
-        .map(_color_nef, subset=["No efectivas"])
-        .map(_color_pe,  subset=["PE"])
-        .format({"Efectivas": "{:,}", "No efectivas": "{:,}", "Total órdenes": "{:,}"})
+        .map(lambda v: "color: #0F9B8E; font-weight: bold", subset=["Efectivas"])
+        .map(lambda v: "color: #C83050; font-weight: bold", subset=["No efectivas"])
+        .map(_color_pe, subset=["PE"])
+        .format({
+            "Efectivas":     "{:,}",
+            "No efectivas":  "{:,}",
+            "Total órdenes": "{:,}",
+            "PE":            "{:.2f}%",     # muestra el float como "54.93%"
+        })
         .hide(axis="index")
     )
 
     # ── Métricas resumen ──────────────────────────────────────────────────────
     ca, cb, cc = st.columns(3)
-    ca.metric("Efectivas",    f"{ef_g:,}",    f"{pct_g}%")
-    cb.metric("No efectivas", f"{no_ef_g:,}", f"{round(100 - pct_g, 1)}%")
+    ca.metric("Efectivas",    f"{ef_g:,}",         f"{pct_g}%")
+    cb.metric("No efectivas", f"{no_ef_g:,}",      f"{round(100 - pct_g, 1)}%")
     cc.metric("Total",        f"{total_g:,}")
 
     st.dataframe(
@@ -594,8 +596,7 @@ def _panel_efectividad_fuentes(label, df, metric_col, good_val, agent_col="Sopor
             "No efectivas":  st.column_config.NumberColumn("No efectivas",  format="%d"),
             "Total órdenes": st.column_config.NumberColumn("Total órdenes", format="%d"),
             "PG":            st.column_config.TextColumn("PG"),
-            "PE":            st.column_config.ProgressColumn(
-                                 "PE", format="%.1f%%", min_value=0, max_value=100),
+            "PE":            st.column_config.NumberColumn("PE",            format="%.2f%%"),
         },
     )
 
