@@ -658,8 +658,8 @@ def render_seguimiento(df, source_name, accent, min_ord):
 
     p = f'style="border-color:{accent}"'
 
-    # ── Fila 1: volumen · % completitud · efectividad por fuente ───────────────────
-    c1, c2, c3 = st.columns([1, 1, 1.4])
+    # ── Fila 1: volumen · % completitud ──────────────────────────────────────────
+    c1, c2 = st.columns([1, 1])
 
     with c1:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
@@ -677,12 +677,12 @@ def render_seguimiento(df, source_name, accent, min_ord):
             _panel_soporte_bar(df, "Soporte HAINTECH", COL_COMP, "Si", accent, f"seg_sop_{source_name}")
         st.markdown('</div>', unsafe_allow_html=True)
 
-    with c3:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Efectividad de órdenes por fuente</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">Consolidado de todas las fuentes · filtros aplicados</div>', unsafe_allow_html=True)
-        _panel_efectividad_fuentes()
-        st.markdown('</div>', unsafe_allow_html=True)
+    # ── Efectividad por fuente (ancho completo) ───────────────────────────────
+    st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
+    st.markdown('<div class="panel-title">Efectividad de órdenes por fuente</div>', unsafe_allow_html=True)
+    st.markdown('<div class="panel-sub">Consolidado de todas las fuentes · filtros aplicados</div>', unsafe_allow_html=True)
+    _panel_efectividad_fuentes()
+    st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Fila 2: derivaciones por soporte · gestión por soporte ────────────────
     c4, c5 = st.columns([1, 1.2])
@@ -792,8 +792,8 @@ def render_cert(df, accent, min_ord):
 
     p = f'style="border-color:{accent}"'
 
-    # ── Fila 1: volumen · % completitud · efectividad por fuente ───────────────────
-    c1, c2, c3 = st.columns([1, 1, 1.4])
+    # ── Fila 1: volumen · % completitud ──────────────────────────────────────────
+    c1, c2 = st.columns([1, 1])
 
     with c1:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
@@ -812,12 +812,12 @@ def render_cert(df, accent, min_ord):
                                "Completada correctamente", accent, "cert_sop")
         st.markdown('</div>', unsafe_allow_html=True)
 
-    with c3:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Efectividad de órdenes por fuente</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">Consolidado de todas las fuentes · filtros aplicados</div>', unsafe_allow_html=True)
-        _panel_efectividad_fuentes()
-        st.markdown('</div>', unsafe_allow_html=True)
+    # ── Efectividad por fuente (ancho completo) ───────────────────────────────
+    st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
+    st.markdown('<div class="panel-title">Efectividad de órdenes por fuente</div>', unsafe_allow_html=True)
+    st.markdown('<div class="panel-sub">Consolidado de todas las fuentes · filtros aplicados</div>', unsafe_allow_html=True)
+    _panel_efectividad_fuentes()
+    st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Fila 2: completitud por técnico ───────────────────────────────────────
     if "Nombre Tecnico" in df.columns and "Estado Solicitud Final" in df.columns:
@@ -886,8 +886,8 @@ def render_nps(df, accent, min_ord):
 
     p = f'style="border-color:{accent}"'
 
-    # ── Fila 1: volumen · % efectividad · efectividad por fuente ───────────────────
-    c1, c2, c3 = st.columns([1, 1, 1.4])
+    # ── Fila 1: volumen · % efectividad ──────────────────────────────────────────
+    c1, c2 = st.columns([1, 1])
 
     with c1:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
@@ -905,12 +905,12 @@ def render_nps(df, accent, min_ord):
             _panel_soporte_bar(df, "Soporte", "Contactado", "Contactado", accent, "nps_sop")
         st.markdown('</div>', unsafe_allow_html=True)
 
-    with c3:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Efectividad de órdenes por fuente</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">Consolidado de todas las fuentes · filtros aplicados</div>', unsafe_allow_html=True)
-        _panel_efectividad_fuentes()
-        st.markdown('</div>', unsafe_allow_html=True)
+    # ── Efectividad por fuente (ancho completo) ───────────────────────────────
+    st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
+    st.markdown('<div class="panel-title">Efectividad de órdenes por fuente</div>', unsafe_allow_html=True)
+    st.markdown('<div class="panel-sub">Consolidado de todas las fuentes · filtros aplicados</div>', unsafe_allow_html=True)
+    _panel_efectividad_fuentes()
+    st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Ranking soporte ───────────────────────────────────────────────────────
     if "Soporte" in df.columns and "Contactado" in df.columns:
@@ -969,8 +969,8 @@ def render_qa(df, accent, min_ord):
 
     p = f'style="border-color:{accent}"'
 
-    # ── Fila 1: volumen · % completitud · efectividad por fuente ───────────────────
-    c1, c2, c3 = st.columns([1, 1, 1.4])
+    # ── Fila 1: volumen · % completitud ──────────────────────────────────────────
+    c1, c2 = st.columns([1, 1])
 
     with c1:
         st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
@@ -988,12 +988,12 @@ def render_qa(df, accent, min_ord):
             _panel_soporte_bar(df, "Soporte HAINTECH", COL_COMP, "Si", accent, "qa_sop")
         st.markdown('</div>', unsafe_allow_html=True)
 
-    with c3:
-        st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-title">Efectividad de órdenes por fuente</div>', unsafe_allow_html=True)
-        st.markdown('<div class="panel-sub">Consolidado de todas las fuentes · filtros aplicados</div>', unsafe_allow_html=True)
-        _panel_efectividad_fuentes()
-        st.markdown('</div>', unsafe_allow_html=True)
+    # ── Efectividad por fuente (ancho completo) ───────────────────────────────
+    st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
+    st.markdown('<div class="panel-title">Efectividad de órdenes por fuente</div>', unsafe_allow_html=True)
+    st.markdown('<div class="panel-sub">Consolidado de todas las fuentes · filtros aplicados</div>', unsafe_allow_html=True)
+    _panel_efectividad_fuentes()
+    st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Fila 2: % intervención por soporte ────────────────────────────────────
     if "Soporte HAINTECH" in df.columns and COL_INTERV in df.columns:
