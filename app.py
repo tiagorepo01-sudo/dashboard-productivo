@@ -506,53 +506,42 @@ def _panel_ranking_html(df, agent_col, metric_col, good_val, min_ord, accent, ke
         )
 
 
-def _panel_efectividad_fuentes(label, df, metric_col, good_val, rating_col=None):
-    """Tabla de efectividad para la fuente activa con PG y PE opcionales."""
+def _panel_efectividad_fuentes(label, df, metric_col, good_val):
+    """Tabla de efectividad para la fuente activa. PE = efectivas/total × 100. PG pendiente."""
     if df.empty or metric_col not in df.columns:
         st.info("Sin datos para los filtros seleccionados.")
         return
 
-    # ── Pre-cálculo de promedios globales (PE y PG total) ─────────────────────
-    has_rating = rating_col and rating_col in df.columns
-    if has_rating:
-        rating_num = pd.to_numeric(df[rating_col], errors="coerce")
-        ef_mask    = df[metric_col] == good_val
-        pe_global  = round(rating_num[ef_mask].dropna().mean(), 1) if ef_mask.any() else None
-        pg_total   = round(rating_num.dropna().mean(), 1) if rating_num.dropna().shape[0] > 0 else None
-    else:
-        pe_global = pg_total = None
+    # ── Totales globales ──────────────────────────────────────────────────────
+    serie  = df[metric_col].fillna("(sin valor)")
+    total  = len(df)
+    ef     = int((df[metric_col] == good_val).sum())
+    no_ef  = total - ef
+    pct    = round(ef / total * 100, 1) if total else 0.0
 
-    def _fmt_avg(v):
-        return f"{v:.1f}" if v is not None and not (isinstance(v, float) and pd.isna(v)) else "—"
+    # PE global = % efectividad total del conjunto filtrado
+    pe_global = round(ef / total * 100, 1) if total else 0.0
 
     # ── Desglose por estado ───────────────────────────────────────────────────
-    serie   = df[metric_col].fillna("(sin valor)")
-    conteo  = serie.value_counts().reset_index()
+    conteo = serie.value_counts().reset_index()
     conteo.columns = ["Estado", "Cantidad"]
-    conteo  = conteo.sort_values("Cantidad", ascending=False).reset_index(drop=True)
-    total   = len(df)
-    ef      = int((df[metric_col] == good_val).sum())
-    no_ef   = total - ef
-    pct     = round(ef / total * 100, 1) if total else 0.0
+    conteo = conteo.sort_values("Cantidad", ascending=False).reset_index(drop=True)
 
     rows = []
     for _, row in conteo.iterrows():
         estado = row["Estado"]
         cnt    = int(row["Cantidad"])
         es_ef  = estado == good_val
-        # PG: media de clasificacion_nps para registros con este estado
-        if has_rating:
-            mask_group = serie == estado
-            pg_row = round(rating_num[mask_group].dropna().mean(), 1) if mask_group.any() else None
-        else:
-            pg_row = None
+        # PE por fila = efectivas en este grupo / total del grupo × 100
+        ef_en_grupo  = cnt if es_ef else 0
+        pe_fila      = round(ef_en_grupo / cnt * 100, 1) if cnt else 0.0
         rows.append({
             "Estado":        estado,
             "Tipo":          "Efectiva" if es_ef else "No efectiva",
             "Cantidad":      cnt,
             "% sobre total": round(cnt / total * 100, 1) if total else 0.0,
-            "PG":            _fmt_avg(pg_row),
-            "PE":            _fmt_avg(pe_global),
+            "PG":            "—",
+            "PE":            f"{pe_fila:.1f}%",
         })
 
     rows.append({
@@ -560,8 +549,8 @@ def _panel_efectividad_fuentes(label, df, metric_col, good_val, rating_col=None)
         "Tipo":          f"{ef:,} ef. / {no_ef:,} no ef.",
         "Cantidad":      total,
         "% sobre total": 100.0,
-        "PG":            _fmt_avg(pg_total),
-        "PE":            _fmt_avg(pe_global),
+        "PG":            "—",
+        "PE":            f"{pe_global:.1f}%",
     })
 
     df_tabla = pd.DataFrame(rows)
@@ -570,6 +559,16 @@ def _panel_efectividad_fuentes(label, df, metric_col, good_val, rating_col=None)
         if val == "Efectiva":    return "color: #0F9B8E; font-weight: bold"
         if val == "No efectiva": return "color: #C83050; font-weight: bold"
         return "color: #1D6FE8; font-weight: bold"
+
+    def _color_pe(val):
+        try:
+            v = float(str(val).replace("%", ""))
+            if v >= 60:  return "color: #0F9B8E; font-weight: bold"
+            if v >= 40:  return "color: #BA7517; font-weight: bold"
+            if v > 0:    return "color: #C83050; font-weight: bold"
+        except (ValueError, TypeError):
+            pass
+        return "color: #6A6A85"
 
     def _highlight_total(row):
         if "TOTAL" in str(row["Estado"]):
@@ -580,6 +579,7 @@ def _panel_efectividad_fuentes(label, df, metric_col, good_val, rating_col=None)
         df_tabla.style
         .apply(_highlight_total, axis=1)
         .map(_color_tipo, subset=["Tipo"])
+        .map(_color_pe,   subset=["PE"])
         .format({"Cantidad": "{:,}", "% sobre total": "{:.1f}%"})
         .hide(axis="index")
     )
@@ -597,7 +597,7 @@ def _panel_efectividad_fuentes(label, df, metric_col, good_val, rating_col=None)
         column_config={
             "Estado":        st.column_config.TextColumn("Estado"),
             "Tipo":          st.column_config.TextColumn("Tipo"),
-            "Cantidad":      st.column_config.NumberColumn("Cantidad",      format="%d"),
+            "Cantidad":      st.column_config.NumberColumn("Cantidad", format="%d"),
             "% sobre total": st.column_config.ProgressColumn(
                                  "% sobre total", format="%.1f%%", min_value=0, max_value=100),
             "PG":            st.column_config.TextColumn("PG"),
@@ -928,7 +928,7 @@ def render_nps(df, accent, min_ord):
     st.markdown(f'<div class="panel" {p}>', unsafe_allow_html=True)
     st.markdown('<div class="panel-title">Efectividad de órdenes · NPS Claro</div>', unsafe_allow_html=True)
     st.markdown('<div class="panel-sub">Desglose por estado · filtros aplicados</div>', unsafe_allow_html=True)
-    _panel_efectividad_fuentes("NPS Claro", df, "Contactado", "Contactado", rating_col="clasificacion_nps")
+    _panel_efectividad_fuentes("NPS Claro", df, "Contactado", "Contactado")
     st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Ranking soporte ───────────────────────────────────────────────────────
