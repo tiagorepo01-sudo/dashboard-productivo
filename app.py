@@ -1,7 +1,10 @@
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
-from datetime import datetime
+from datetime import datetime, date
+import io
+import html as _html
+from rut_logic import process_raw_rut_df, compute_rut_repetidos
 
 st.set_page_config(
     page_title="Productividad Soporte · HAINTECH",
@@ -109,6 +112,7 @@ ACC_ORIENTE = "#7F77DD"
 ACC_CERT    = "#E8891D"
 ACC_NPS     = "#C8102E"
 ACC_QA      = "#0EA5E9"
+ACC_RUT     = "#F59E0B"
 
 COL_COMP    = "¿Se logra completar la migración?"
 COL_GESTION = "Gestion"
@@ -309,6 +313,34 @@ def load_qa():
     return df
 
 
+@st.cache_data(ttl=300, show_spinner="Cargando RUT repetidos…")
+def load_rut_repetidos():
+    """
+    Lee la hoja BDD AY_MIGRA completa como texto para preservar los números
+    de fila reales de Google Sheets antes de cualquier filtro o limpieza.
+    La fila 1 es el encabezado; los datos empiezan en la fila 2.
+    """
+    url = (
+        f"https://docs.google.com/spreadsheets/d/{HAINTECH_SHEET}"
+        "/export?format=csv&gid=758087206"
+    )
+    try:
+        df = pd.read_csv(
+            url,
+            dtype=str,
+            encoding="utf-8",
+            on_bad_lines="skip",
+            skip_blank_lines=False,
+            keep_default_na=False,
+        )
+    except Exception as e:
+        return pd.DataFrame(), str(e)
+    df.columns = df.columns.str.strip()
+    # Asignar número de fila real ANTES de cualquier filtro (encabezado = fila 1)
+    df["_fila"] = range(2, len(df) + 2)
+    return df, None
+
+
 # ── SIDEBAR ───────────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown('<div class="sidebar-section">Fuentes de datos</div>', unsafe_allow_html=True)
@@ -318,6 +350,7 @@ with st.sidebar:
     df_cert_raw    = load_cert()
     df_nps_raw     = load_nps()
     df_qa_raw      = load_qa()
+    df_rut_raw, _rut_load_err = load_rut_repetidos()
 
     # ── Rango de fechas global ────────────────────────────────────────────────
     all_dates = pd.concat([
@@ -1029,13 +1062,305 @@ def render_qa(df, accent, min_ord):
         _panel_ranking_html(df, "Soporte HAINTECH", COL_COMP, "Si", min_ord, accent, "qa")
 
 
+# ── RUT REPETIDOS ─────────────────────────────────────────────────────────────
+
+def _sheet_link_rut(fila: int) -> str:
+    return (
+        f"https://docs.google.com/spreadsheets/d/{HAINTECH_SHEET}"
+        f"/edit?gid=758087206#gid=758087206&range=A{fila}:U{fila}"
+    )
+
+
+def render_rut_repetidos(df_raw: pd.DataFrame, load_err, accent: str = ACC_RUT):
+    # ── Cabecera ──────────────────────────────────────────────────────────────
+    st.markdown(
+        f'<div style="border-left:3px solid {accent};padding-left:10px;margin-bottom:16px">'
+        f'<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:18px;'
+        f'font-weight:700;color:white;letter-spacing:0.08em;text-transform:uppercase">'
+        f'CLIENTES CON VISITAS REPETIDAS · BDD AY_MIGRA</div>'
+        f'<div style="font-size:11px;color:#6A6A85;margin-top:2px">'
+        f'RUT que aparecen en 2 o más visitas dentro del período seleccionado</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    if load_err:
+        st.error(f"No se pudo cargar la hoja: {load_err}")
+        return
+
+    if df_raw.empty:
+        st.warning("La hoja está vacía o no se recibieron datos.")
+        return
+
+    # ── Selector de período + botón actualizar ────────────────────────────────
+    col_d, col_r = st.columns([4, 1])
+    with col_d:
+        rut_range = st.date_input(
+            "Período",
+            value=(date(2026, 12, 1), date(2026, 12, 31)),
+            format="DD/MM/YYYY",
+            key="rut_date_range",
+        )
+    with col_r:
+        st.write("")
+        if st.button("🔄 Actualizar datos", key="rut_reload", use_container_width=True):
+            st.cache_data.clear()
+            st.rerun()
+
+    if len(rut_range) < 2:
+        st.info("Selecciona fecha de inicio y fin del período.")
+        return
+    start_dt, end_dt = rut_range
+
+    # ── Procesar datos ────────────────────────────────────────────────────────
+    try:
+        df_proc = process_raw_rut_df(df_raw)
+        df_res, df_det, n_exc = compute_rut_repetidos(df_proc, start_dt, end_dt)
+    except Exception as e:
+        st.error(f"Error al procesar los datos: {e}")
+        return
+
+    if n_exc > 0:
+        st.caption(f"⚠️ {n_exc} filas excluidas por no tener RUT con formato válido.")
+
+    if df_res.empty:
+        st.info("No hay RUT con visitas repetidas en el período seleccionado.")
+        return
+
+    # ── Métricas ──────────────────────────────────────────────────────────────
+    total_ruts    = len(df_res)
+    total_visitas = int(df_res["Visitas"].sum())
+    completados   = int((df_res["Completado"] == "Si").sum())
+    no_comp       = int((df_res["Completado"] == "No").sum())
+
+    st.markdown(
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card" style="border-color:{accent}">'
+        f'  <div class="kpi-value" style="color:{accent}">{total_ruts}</div>'
+        f'  <div class="kpi-label">RUT Repetidos</div>'
+        f'  <div class="kpi-dot" style="background:{accent}"></div>'
+        f'</div>'
+        f'<div class="kpi-card" style="border-color:#8A8A9A">'
+        f'  <div class="kpi-value" style="color:#8A8A9A">{total_visitas}</div>'
+        f'  <div class="kpi-label">Visitas Totales</div>'
+        f'  <div class="kpi-dot" style="background:#8A8A9A"></div>'
+        f'</div>'
+        f'<div class="kpi-card" style="border-color:#0F9B8E">'
+        f'  <div class="kpi-value" style="color:#0F9B8E">{completados}</div>'
+        f'  <div class="kpi-label">Completados</div>'
+        f'  <div class="kpi-dot" style="background:#0F9B8E"></div>'
+        f'</div>'
+        f'<div class="kpi-card" style="border-color:#C83050">'
+        f'  <div class="kpi-value" style="color:#C83050">{no_comp}</div>'
+        f'  <div class="kpi-label">No Completados</div>'
+        f'  <div class="kpi-dot" style="background:#C83050"></div>'
+        f'</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    # ── Filtros ───────────────────────────────────────────────────────────────
+    col_f, col_s = st.columns([2, 3])
+    with col_f:
+        filtro = st.radio(
+            "Mostrar",
+            ["Todos", "Completados", "No completados"],
+            horizontal=True,
+            key="rut_filtro",
+        )
+    with col_s:
+        buscar = st.text_input(
+            "Buscar por RUT, orden, estado, comuna o técnico",
+            placeholder="Ej: 12345678-9",
+            key="rut_buscar",
+        )
+
+    # Aplicar filtro de estado
+    df_res_f = df_res.copy()
+    if filtro == "Completados":
+        df_res_f = df_res_f[df_res_f["Completado"] == "Si"]
+    elif filtro == "No completados":
+        df_res_f = df_res_f[df_res_f["Completado"] == "No"]
+
+    # Aplicar búsqueda
+    if buscar.strip():
+        q = buscar.strip().upper()
+        # Buscar en resumen
+        mask_res = (
+            df_res_f["RUT"].str.upper().str.contains(q, na=False)
+            | df_res_f["Primer Estado"].str.upper().str.contains(q, na=False)
+            | df_res_f["Estado Final"].str.upper().str.contains(q, na=False)
+        )
+        # Buscar en detalle (orden, comuna, técnico, soporte)
+        ruts_via_det = set()
+        if not df_det.empty:
+            mask_det = (
+                df_det["ID Orden"].str.upper().str.contains(q, na=False)
+                | df_det["Completado"].str.upper().str.contains(q, na=False)
+                | df_det["Comuna"].str.upper().str.contains(q, na=False)
+                | df_det["Técnico"].str.upper().str.contains(q, na=False)
+                | df_det["Soporte"].str.upper().str.contains(q, na=False)
+            )
+            ruts_via_det = set(df_det.loc[mask_det, "RUT"].unique())
+        df_res_f = df_res_f[mask_res | df_res_f["RUT"].isin(ruts_via_det)]
+
+    if df_res_f.empty:
+        st.info("No hay resultados para los filtros aplicados.")
+        return
+
+    # ── Tabla resumen ─────────────────────────────────────────────────────────
+    st.markdown(
+        f'<div class="panel-title" style="color:{accent};'
+        f'font-family:\'Barlow Condensed\',sans-serif;font-size:15px;font-weight:700;'
+        f'letter-spacing:0.1em;text-transform:uppercase;'
+        f'margin:14px 0 6px;border-left:3px solid {accent};padding-left:10px">'
+        f'📋 TABLA RESUMEN — {len(df_res_f)} RUT</div>',
+        unsafe_allow_html=True,
+    )
+
+    def _comp_color(val):
+        return "#0F9B8E" if val == "Si" else ("#C83050" if val == "No" else "#888780")
+
+    rows_html = ""
+    for _, row in df_res_f.iterrows():
+        link = _sheet_link_rut(int(row["_fila_primera"]))
+        rut_e  = _html.escape(row["RUT"])
+        pest_e = _html.escape(row["Primer Estado"])
+        fest_e = _html.escape(row["Fecha Primera Visita"])
+        efin_e = _html.escape(row["Estado Final"])
+        ffin_e = _html.escape(row["Fecha Última Visita"])
+        comp_e = _html.escape(row["Completado"])
+        cc     = _comp_color(row["Completado"])
+        rows_html += (
+            f'<tr>'
+            f'<td><a href="{link}" target="_blank" '
+            f'style="color:{accent};text-decoration:none;font-weight:600">{rut_e}</a></td>'
+            f'<td style="text-align:center">{row["Visitas"]}</td>'
+            f'<td>{pest_e}</td><td style="color:#6A6A85">{fest_e}</td>'
+            f'<td>{efin_e}</td><td style="color:#6A6A85">{ffin_e}</td>'
+            f'<td style="color:{cc};font-weight:600">{comp_e}</td>'
+            f'</tr>'
+        )
+
+    st.markdown(
+        f'<div class="panel" style="border-color:{accent};overflow-x:auto">'
+        f'<table style="width:100%;border-collapse:collapse;font-size:12px">'
+        f'<thead><tr style="border-bottom:1px solid #1C1C2C;color:#6A6A85;'
+        f'text-transform:uppercase;font-size:10px">'
+        f'<th style="padding:6px 8px;text-align:left">RUT</th>'
+        f'<th style="padding:6px 8px;text-align:center">Visitas</th>'
+        f'<th style="padding:6px 8px;text-align:left">Primer Estado</th>'
+        f'<th style="padding:6px 8px;text-align:left">Fecha 1ª Visita</th>'
+        f'<th style="padding:6px 8px;text-align:left">Estado Final</th>'
+        f'<th style="padding:6px 8px;text-align:left">Fecha Última Visita</th>'
+        f'<th style="padding:6px 8px;text-align:left">Completado</th>'
+        f'</tr></thead>'
+        f'<tbody style="color:#D0D0E0">{rows_html}</tbody>'
+        f'</table></div>',
+        unsafe_allow_html=True,
+    )
+
+    # ── Detalle por RUT ───────────────────────────────────────────────────────
+    st.markdown(
+        f'<div class="panel-title" style="color:{accent};'
+        f'font-family:\'Barlow Condensed\',sans-serif;font-size:15px;font-weight:700;'
+        f'letter-spacing:0.1em;text-transform:uppercase;'
+        f'margin:20px 0 8px;border-left:3px solid {accent};padding-left:10px">'
+        f'🔍 DETALLE POR RUT</div>',
+        unsafe_allow_html=True,
+    )
+
+    ruts_visibles = df_res_f["RUT"].tolist()
+    df_det_f = df_det[df_det["RUT"].isin(ruts_visibles)] if not df_det.empty else pd.DataFrame()
+
+    for rut in ruts_visibles:
+        rut_sum = df_res_f[df_res_f["RUT"] == rut].iloc[0]
+        df_rut  = df_det_f[df_det_f["RUT"] == rut] if not df_det_f.empty else pd.DataFrame()
+        label   = (
+            f"{rut}  ·  {len(df_rut)} visitas  ·  "
+            f"Completado: {rut_sum['Completado']}"
+        )
+        with st.expander(label):
+            if df_rut.empty:
+                st.write("Sin visitas en el período.")
+                continue
+            det_rows = ""
+            for _, drow in df_rut.iterrows():
+                fila   = int(drow["_fila"])
+                vlink  = _sheet_link_rut(fila)
+                cc_d   = _comp_color(drow["Completado"])
+                det_rows += (
+                    f'<tr>'
+                    f'<td><a href="{vlink}" target="_blank" '
+                    f'style="color:#4A4A6A;text-decoration:none">↗ {fila}</a></td>'
+                    f'<td>{_html.escape(drow["Fecha"])}</td>'
+                    f'<td style="font-family:monospace;font-size:11px">'
+                    f'{_html.escape(drow["ID Orden"])}</td>'
+                    f'<td>{_html.escape(drow["Estado Inicial"])}</td>'
+                    f'<td>{_html.escape(drow["Estado Final"])}</td>'
+                    f'<td style="color:{cc_d};font-weight:600">'
+                    f'{_html.escape(drow["Completado"])}</td>'
+                    f'<td>{_html.escape(drow["Comuna"])}</td>'
+                    f'<td>{_html.escape(drow["Técnico"])}</td>'
+                    f'<td>{_html.escape(drow["Soporte"])}</td>'
+                    f'</tr>'
+                )
+            st.markdown(
+                f'<table style="width:100%;border-collapse:collapse;font-size:11px">'
+                f'<thead><tr style="color:#6A6A85;text-transform:uppercase;'
+                f'font-size:9px;border-bottom:1px solid #1C1C2C">'
+                f'<th style="padding:4px 6px">Fila</th>'
+                f'<th style="padding:4px 6px">Fecha</th>'
+                f'<th style="padding:4px 6px">ID Orden</th>'
+                f'<th style="padding:4px 6px">Estado Inicial</th>'
+                f'<th style="padding:4px 6px">Estado Final</th>'
+                f'<th style="padding:4px 6px">Completado</th>'
+                f'<th style="padding:4px 6px">Comuna</th>'
+                f'<th style="padding:4px 6px">Técnico</th>'
+                f'<th style="padding:4px 6px">Soporte</th>'
+                f'</tr></thead>'
+                f'<tbody style="color:#D0D0E0">{det_rows}</tbody>'
+                f'</table>',
+                unsafe_allow_html=True,
+            )
+
+    # ── Descarga Excel ────────────────────────────────────────────────────────
+    st.markdown("---")
+    try:
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+            df_res_f.drop(columns=["_fila_primera"], errors="ignore").to_excel(
+                writer, sheet_name="Resumen", index=False
+            )
+            if not df_det_f.empty:
+                df_det_f.drop(columns=["_fila"], errors="ignore").to_excel(
+                    writer, sheet_name="Detalle", index=False
+                )
+        buf.seek(0)
+        st.download_button(
+            label="⬇️ Descargar Excel (Resumen + Detalle)",
+            data=buf.getvalue(),
+            file_name=(
+                f"rut_repetidos_{start_dt.strftime('%Y%m%d')}"
+                f"_{end_dt.strftime('%Y%m%d')}.xlsx"
+            ),
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key="rut_download",
+        )
+    except ImportError:
+        st.warning("Para descargar Excel instala: pip install openpyxl")
+    except Exception as e:
+        st.error(f"Error al generar el Excel: {e}")
+
+
 # ── TABS ──────────────────────────────────────────────────────────────────────
-tab_o, tab_c, tab_n, tab_qa, tab_d = st.tabs([
+tab_o, tab_c, tab_n, tab_qa, tab_d, tab_rut = st.tabs([
     f"🗺  Seguimiento Oriente  ({total_oriente})",
     f"🔧  Certificación EQ Cero  ({total_cert})",
     f"📞  NPS Claro  ({total_nps})",
     f"🔍  QA Migración  ({total_qa})",
     f"📋  Seguimiento Derivaciones  ({total_deriv})",
+    "🔁  RUT Repetidos",
 ])
 
 with tab_o:
@@ -1053,12 +1378,15 @@ with tab_n:
 with tab_qa:
     render_qa(df_qa, ACC_QA, min_ordenes)
 
+with tab_rut:
+    render_rut_repetidos(df_rut_raw, _rut_load_err)
+
 
 # ── FOOTER ────────────────────────────────────────────────────────────────────
 ts = datetime.now().strftime("%d/%m/%Y %H:%M")
 st.markdown(f"""
 <div class="dash-footer">
-  <span>Fuentes: Seguimiento Derivaciones · Oriente · Certificación EQ Cero · NPS Claro · QA Migración · Actualización cada 5 min</span>
+  <span>Fuentes: Seguimiento Derivaciones · Oriente · Certificación EQ Cero · NPS Claro · QA Migración · RUT Repetidos · Actualización cada 5 min</span>
   <span>HAINTECH · Productividad Soporte · {ts}</span>
 </div>
 """, unsafe_allow_html=True)
