@@ -1208,121 +1208,150 @@ def render_rut_repetidos(df_raw: pd.DataFrame, load_err, accent: str = ACC_RUT):
         st.info("No hay resultados para los filtros aplicados.")
         return
 
-    # ── Tabla resumen ─────────────────────────────────────────────────────────
+    # ── Tabla resumen con filas expandibles (details/summary nativo HTML5) ────
     st.markdown(
         f'<div class="panel-title" style="color:{accent};'
         f'font-family:\'Barlow Condensed\',sans-serif;font-size:15px;font-weight:700;'
         f'letter-spacing:0.1em;text-transform:uppercase;'
         f'margin:14px 0 6px;border-left:3px solid {accent};padding-left:10px">'
-        f'📋 TABLA RESUMEN — {len(df_res_f)} RUT</div>',
+        f'📋 TABLA RESUMEN — {len(df_res_f)} RUT'
+        f'<span style="font-size:10px;color:#353545;font-weight:400;'
+        f'text-transform:none;letter-spacing:0"> · haz clic en una fila para ver las visitas</span>'
+        f'</div>',
         unsafe_allow_html=True,
     )
 
     def _comp_color(val):
         return "#0F9B8E" if val == "Si" else ("#C83050" if val == "No" else "#888780")
 
-    rows_html = ""
-    for _, row in df_res_f.iterrows():
-        link = _sheet_link_rut(int(row["_fila_primera"]))
-        rut_e  = _html.escape(row["RUT"])
-        pest_e = _html.escape(row["Primer Estado"])
-        fest_e = _html.escape(row["Fecha Primera Visita"])
-        efin_e = _html.escape(row["Estado Final"])
-        ffin_e = _html.escape(row["Fecha Última Visita"])
-        comp_e = _html.escape(row["Completado"])
-        cc     = _comp_color(row["Completado"])
-        rows_html += (
-            f'<tr>'
-            f'<td><a href="{link}" target="_blank" '
-            f'style="color:{accent};text-decoration:none;font-weight:600">{rut_e}</a></td>'
-            f'<td style="text-align:center">{row["Visitas"]}</td>'
-            f'<td>{pest_e}</td><td style="color:#6A6A85">{fest_e}</td>'
-            f'<td>{efin_e}</td><td style="color:#6A6A85">{ffin_e}</td>'
-            f'<td style="color:{cc};font-weight:600">{comp_e}</td>'
-            f'</tr>'
-        )
-
-    st.markdown(
-        f'<div class="panel" style="border-color:{accent};overflow-x:auto">'
-        f'<table style="width:100%;border-collapse:collapse;font-size:12px">'
-        f'<thead><tr style="border-bottom:1px solid #1C1C2C;color:#6A6A85;'
-        f'text-transform:uppercase;font-size:10px">'
-        f'<th style="padding:6px 8px;text-align:left">RUT</th>'
-        f'<th style="padding:6px 8px;text-align:center">Visitas</th>'
-        f'<th style="padding:6px 8px;text-align:left">Primer Estado</th>'
-        f'<th style="padding:6px 8px;text-align:left">Fecha 1ª Visita</th>'
-        f'<th style="padding:6px 8px;text-align:left">Estado Final</th>'
-        f'<th style="padding:6px 8px;text-align:left">Fecha Última Visita</th>'
-        f'<th style="padding:6px 8px;text-align:left">Completado</th>'
-        f'</tr></thead>'
-        f'<tbody style="color:#D0D0E0">{rows_html}</tbody>'
-        f'</table></div>',
-        unsafe_allow_html=True,
-    )
-
-    # ── Detalle por RUT ───────────────────────────────────────────────────────
-    st.markdown(
-        f'<div class="panel-title" style="color:{accent};'
-        f'font-family:\'Barlow Condensed\',sans-serif;font-size:15px;font-weight:700;'
-        f'letter-spacing:0.1em;text-transform:uppercase;'
-        f'margin:20px 0 8px;border-left:3px solid {accent};padding-left:10px">'
-        f'🔍 DETALLE POR RUT</div>',
-        unsafe_allow_html=True,
-    )
+    # Columnas: icono | RUT | vis. | primer estado | fecha | estado final | fecha | completado
+    _COL = "14px 1.6fr 46px 1.6fr 90px 1.6fr 90px 90px"
 
     ruts_visibles = df_res_f["RUT"].tolist()
     df_det_f = df_det[df_det["RUT"].isin(ruts_visibles)] if not df_det.empty else pd.DataFrame()
 
-    for rut in ruts_visibles:
-        rut_sum = df_res_f[df_res_f["RUT"] == rut].iloc[0]
-        df_rut  = df_det_f[df_det_f["RUT"] == rut] if not df_det_f.empty else pd.DataFrame()
-        label   = (
-            f"{rut}  ·  {len(df_rut)} visitas  ·  "
-            f"Completado: {rut_sum['Completado']}"
-        )
-        with st.expander(label):
-            if df_rut.empty:
-                st.write("Sin visitas en el período.")
-                continue
-            det_rows = ""
-            for _, drow in df_rut.iterrows():
-                fila   = int(drow["_fila"])
-                vlink  = _sheet_link_rut(fila)
-                cc_d   = _comp_color(drow["Completado"])
-                det_rows += (
-                    f'<tr>'
-                    f'<td><a href="{vlink}" target="_blank" '
-                    f'style="color:#4A4A6A;text-decoration:none">↗ {fila}</a></td>'
-                    f'<td>{_html.escape(drow["Fecha"])}</td>'
-                    f'<td style="font-family:monospace;font-size:11px">'
-                    f'{_html.escape(drow["ID Orden"])}</td>'
-                    f'<td>{_html.escape(drow["Estado Inicial"])}</td>'
-                    f'<td>{_html.escape(drow["Estado Final"])}</td>'
-                    f'<td style="color:{cc_d};font-weight:600">'
-                    f'{_html.escape(drow["Completado"])}</td>'
-                    f'<td>{_html.escape(drow["Comuna"])}</td>'
-                    f'<td>{_html.escape(drow["Técnico"])}</td>'
-                    f'<td>{_html.escape(drow["Soporte"])}</td>'
-                    f'</tr>'
-                )
-            st.markdown(
-                f'<table style="width:100%;border-collapse:collapse;font-size:11px">'
-                f'<thead><tr style="color:#6A6A85;text-transform:uppercase;'
-                f'font-size:9px;border-bottom:1px solid #1C1C2C">'
-                f'<th style="padding:4px 6px">Fila</th>'
-                f'<th style="padding:4px 6px">Fecha</th>'
-                f'<th style="padding:4px 6px">ID Orden</th>'
-                f'<th style="padding:4px 6px">Estado Inicial</th>'
-                f'<th style="padding:4px 6px">Estado Final</th>'
-                f'<th style="padding:4px 6px">Completado</th>'
-                f'<th style="padding:4px 6px">Comuna</th>'
-                f'<th style="padding:4px 6px">Técnico</th>'
-                f'<th style="padding:4px 6px">Soporte</th>'
-                f'</tr></thead>'
-                f'<tbody style="color:#D0D0E0">{det_rows}</tbody>'
-                f'</table>',
-                unsafe_allow_html=True,
+    # Bloque de estilos para hover y estado abierto
+    styles = (
+        f'<style>'
+        f'details.rr summary {{cursor:pointer;list-style:none;display:block}}'
+        f'details.rr summary::-webkit-details-marker {{display:none}}'
+        f'details.rr .rr-row:hover {{background:#0F0F1E}}'
+        f'details.rr[open] .rr-row {{background:#0D0D22;border-bottom:none}}'
+        f'details.rr[open] .rr-icon::before {{content:"▼"}}'
+        f'details.rr:not([open]) .rr-icon::before {{content:"▶"}}'
+        f'</style>'
+    )
+
+    # Encabezado
+    header = (
+        f'<div style="display:grid;grid-template-columns:{_COL};gap:0 6px;'
+        f'padding:6px 8px;border-bottom:2px solid #1C1C2C;'
+        f'color:#6A6A85;font-size:10px;text-transform:uppercase;letter-spacing:.06em">'
+        f'<span></span>'
+        f'<span>RUT</span>'
+        f'<span style="text-align:center">Vis.</span>'
+        f'<span>Primer Estado</span>'
+        f'<span>Fecha 1ª Visita</span>'
+        f'<span>Estado Final</span>'
+        f'<span>Fecha Últ. Visita</span>'
+        f'<span>Completado</span>'
+        f'</div>'
+    )
+
+    filas_html = ""
+    for _, row in df_res_f.iterrows():
+        rut    = row["RUT"]
+        link   = _sheet_link_rut(int(row["_fila_primera"]))
+        comp   = row["Completado"]
+        cc     = _comp_color(comp)
+        rut_e  = _html.escape(rut)
+        pest_e = _html.escape(row["Primer Estado"])
+        fest_e = _html.escape(row["Fecha Primera Visita"])
+        efin_e = _html.escape(row["Estado Final"])
+        ffin_e = _html.escape(row["Fecha Última Visita"])
+        comp_e = _html.escape(comp)
+
+        # Filas de visitas para esta fila del resumen
+        df_rut   = df_det_f[df_det_f["RUT"] == rut] if not df_det_f.empty else pd.DataFrame()
+        det_rows = ""
+        for _, drow in df_rut.iterrows():
+            fila  = int(drow["_fila"])
+            vlink = _sheet_link_rut(fila)
+            cc_d  = _comp_color(drow["Completado"])
+            det_rows += (
+                f'<tr style="border-bottom:1px solid #0D0D1A">'
+                f'<td style="padding:4px 6px;white-space:nowrap">'
+                f'<a href="{vlink}" target="_blank" '
+                f'style="color:#4A4A6A;text-decoration:none;font-size:11px">↗ {fila}</a></td>'
+                f'<td style="padding:4px 6px">{_html.escape(drow["Fecha"])}</td>'
+                f'<td style="padding:4px 6px;font-family:monospace;font-size:11px">'
+                f'{_html.escape(drow["ID Orden"])}</td>'
+                f'<td style="padding:4px 6px">{_html.escape(drow["Estado Inicial"])}</td>'
+                f'<td style="padding:4px 6px">{_html.escape(drow["Estado Final"])}</td>'
+                f'<td style="padding:4px 6px;color:{cc_d};font-weight:600">'
+                f'{_html.escape(drow["Completado"])}</td>'
+                f'<td style="padding:4px 6px">{_html.escape(drow["Comuna"])}</td>'
+                f'<td style="padding:4px 6px">{_html.escape(drow["Técnico"])}</td>'
+                f'<td style="padding:4px 6px">{_html.escape(drow["Soporte"])}</td>'
+                f'</tr>'
             )
+        det_table = (
+            f'<div style="background:#070710;padding:6px 8px 10px 24px;'
+            f'border-bottom:1px solid #1C1C2C">'
+            f'<table style="width:100%;border-collapse:collapse;font-size:11px;color:#D0D0E0">'
+            f'<thead><tr style="color:#6A6A85;text-transform:uppercase;font-size:9px;'
+            f'border-bottom:1px solid #1C1C2C">'
+            f'<th style="padding:3px 6px;text-align:left">Fila</th>'
+            f'<th style="padding:3px 6px;text-align:left">Fecha</th>'
+            f'<th style="padding:3px 6px;text-align:left">ID Orden</th>'
+            f'<th style="padding:3px 6px;text-align:left">Estado Inicial</th>'
+            f'<th style="padding:3px 6px;text-align:left">Estado Final</th>'
+            f'<th style="padding:3px 6px;text-align:left">Completado</th>'
+            f'<th style="padding:3px 6px;text-align:left">Comuna</th>'
+            f'<th style="padding:3px 6px;text-align:left">Técnico</th>'
+            f'<th style="padding:3px 6px;text-align:left">Soporte</th>'
+            f'</tr></thead>'
+            f'<tbody>{det_rows}</tbody>'
+            f'</table></div>'
+        ) if det_rows else (
+            f'<div style="padding:6px 24px 8px;color:#353545;font-size:11px;'
+            f'border-bottom:1px solid #1C1C2C">Sin visitas en el período.</div>'
+        )
+
+        filas_html += (
+            f'<details class="rr">'
+            f'<summary>'
+            f'<div class="rr-row" style="display:grid;grid-template-columns:{_COL};'
+            f'gap:0 6px;padding:7px 8px;color:#D0D0E0;'
+            f'border-bottom:1px solid #1C1C2C;font-size:12px">'
+            f'<span class="rr-icon" style="color:#353545;font-size:8px;'
+            f'display:flex;align-items:center"></span>'
+            f'<span style="font-weight:600;color:{accent}">{rut_e}</span>'
+            f'<span style="text-align:center">{row["Visitas"]}</span>'
+            f'<span>{pest_e}</span>'
+            f'<span style="color:#6A6A85">{fest_e}</span>'
+            f'<span>{efin_e}</span>'
+            f'<span style="color:#6A6A85">{ffin_e}</span>'
+            f'<span style="color:{cc};font-weight:600">{comp_e}</span>'
+            f'</div>'
+            f'</summary>'
+            f'{det_table}'
+            f'</details>'
+        )
+
+    # Link a Sheets dentro del detalle de cada RUT — reemplazamos el RUT
+    # con un enlace que aparece solo al expandir, para evitar conflicto de click
+    # (el RUT en la fila del resumen activa expand, no el link directo)
+    # → el link está en la tabla de visitas (columna Fila)
+
+    st.markdown(
+        f'{styles}'
+        f'<div class="panel" style="border-color:{accent};overflow-x:auto;padding:0">'
+        f'{header}'
+        f'{filas_html}'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
 
     # ── Descarga Excel ────────────────────────────────────────────────────────
     st.markdown("---")
