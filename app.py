@@ -322,7 +322,7 @@ def load_rut_repetidos():
     """
     url = (
         f"https://docs.google.com/spreadsheets/d/{HAINTECH_SHEET}"
-        "/export?format=csv&gid=758087206"
+        "/export?format=csv&gid=771851816"
     )
     try:
         df = pd.read_csv(
@@ -1067,7 +1067,7 @@ def render_qa(df, accent, min_ord):
 def _sheet_link_rut(fila: int) -> str:
     return (
         f"https://docs.google.com/spreadsheets/d/{HAINTECH_SHEET}"
-        f"/edit?gid=758087206#gid=758087206&range=A{fila}:U{fila}"
+        f"/edit?gid=771851816#gid=771851816&range=A{fila}:U{fila}"
     )
 
 
@@ -1077,7 +1077,7 @@ def render_rut_repetidos(df_raw: pd.DataFrame, load_err, accent: str = ACC_RUT):
         f'<div style="border-left:3px solid {accent};padding-left:10px;margin-bottom:16px">'
         f'<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:18px;'
         f'font-weight:700;color:white;letter-spacing:0.08em;text-transform:uppercase">'
-        f'CLIENTES CON VISITAS REPETIDAS · BDD AY_MIGRA</div>'
+        f'CLIENTES CON VISITAS REPETIDAS · RESPALDO AY MIGRA</div>'
         f'<div style="font-size:11px;color:#6A6A85;margin-top:2px">'
         f'RUT que aparecen en 2 o más visitas dentro del período seleccionado</div>'
         f'</div>',
@@ -1170,7 +1170,7 @@ def render_rut_repetidos(df_raw: pd.DataFrame, load_err, accent: str = ACC_RUT):
         )
     with col_s:
         buscar = st.text_input(
-            "Buscar por RUT, orden, estado, comuna o técnico",
+            "Buscar por RUT, orden, estado, área, etapa, comuna o técnico",
             placeholder="Ej: 12345678-9",
             key="rut_buscar",
         )
@@ -1190,13 +1190,19 @@ def render_rut_repetidos(df_raw: pd.DataFrame, load_err, accent: str = ACC_RUT):
             df_res_f["RUT"].str.upper().str.contains(q, na=False)
             | df_res_f["Primer Estado"].str.upper().str.contains(q, na=False)
             | df_res_f["Estado Final"].str.upper().str.contains(q, na=False)
+            | df_res_f["Area"].str.upper().str.contains(q, na=False)
+            | df_res_f["Etapa 1"].str.upper().str.contains(q, na=False)
+            | df_res_f["Etapa 2"].str.upper().str.contains(q, na=False)
         )
-        # Buscar en detalle (orden, comuna, técnico, soporte)
+        # Buscar en detalle (orden, área, etapa, comuna, técnico, soporte)
         ruts_via_det = set()
         if not df_det.empty:
             mask_det = (
                 df_det["ID Orden"].str.upper().str.contains(q, na=False)
                 | df_det["Completado"].str.upper().str.contains(q, na=False)
+                | df_det["Area"].str.upper().str.contains(q, na=False)
+                | df_det["Etapa 1"].str.upper().str.contains(q, na=False)
+                | df_det["Etapa 2"].str.upper().str.contains(q, na=False)
                 | df_det["Comuna"].str.upper().str.contains(q, na=False)
                 | df_det["Técnico"].str.upper().str.contains(q, na=False)
                 | df_det["Soporte"].str.upper().str.contains(q, na=False)
@@ -1224,8 +1230,8 @@ def render_rut_repetidos(df_raw: pd.DataFrame, load_err, accent: str = ACC_RUT):
     def _comp_color(val):
         return "#0F9B8E" if val == "Si" else ("#C83050" if val == "No" else "#888780")
 
-    # Columnas: icono | RUT | vis. | primer estado | fecha | estado final | fecha | completado
-    _COL = "14px 1.6fr 46px 1.6fr 90px 1.6fr 90px 90px"
+    # Columnas: icono | RUT | vis. | primer estado | fecha | estado final | fecha | completado | area | etapa1 | etapa2
+    _COL = "14px 1.6fr 46px 1.6fr 90px 1.6fr 90px 90px 1fr 1fr 1fr"
 
     ruts_visibles = df_res_f["RUT"].tolist()
     df_det_f = df_det[df_det["RUT"].isin(ruts_visibles)] if not df_det.empty else pd.DataFrame()
@@ -1255,6 +1261,9 @@ def render_rut_repetidos(df_raw: pd.DataFrame, load_err, accent: str = ACC_RUT):
         f'<span>Estado Final</span>'
         f'<span>Fecha Últ. Visita</span>'
         f'<span>Completado</span>'
+        f'<span>Area</span>'
+        f'<span>Etapa 1</span>'
+        f'<span>Etapa 2</span>'
         f'</div>'
     )
 
@@ -1264,12 +1273,15 @@ def render_rut_repetidos(df_raw: pd.DataFrame, load_err, accent: str = ACC_RUT):
         link   = _sheet_link_rut(int(row["_fila_primera"]))
         comp   = row["Completado"]
         cc     = _comp_color(comp)
-        rut_e  = _html.escape(rut)
-        pest_e = _html.escape(row["Primer Estado"])
-        fest_e = _html.escape(row["Fecha Primera Visita"])
-        efin_e = _html.escape(row["Estado Final"])
-        ffin_e = _html.escape(row["Fecha Última Visita"])
-        comp_e = _html.escape(comp)
+        rut_e   = _html.escape(rut)
+        pest_e  = _html.escape(row["Primer Estado"])
+        fest_e  = _html.escape(row["Fecha Primera Visita"])
+        efin_e  = _html.escape(row["Estado Final"])
+        ffin_e  = _html.escape(row["Fecha Última Visita"])
+        comp_e  = _html.escape(comp)
+        area_e  = _html.escape(row.get("Area", ""))
+        etap1_e = _html.escape(row.get("Etapa 1", ""))
+        etap2_e = _html.escape(row.get("Etapa 2", ""))
 
         # Filas de visitas para esta fila del resumen
         df_rut   = df_det_f[df_det_f["RUT"] == rut] if not df_det_f.empty else pd.DataFrame()
@@ -1290,6 +1302,9 @@ def render_rut_repetidos(df_raw: pd.DataFrame, load_err, accent: str = ACC_RUT):
                 f'<td style="padding:4px 6px">{_html.escape(drow["Estado Final"])}</td>'
                 f'<td style="padding:4px 6px;color:{cc_d};font-weight:600">'
                 f'{_html.escape(drow["Completado"])}</td>'
+                f'<td style="padding:4px 6px">{_html.escape(drow.get("Area", ""))}</td>'
+                f'<td style="padding:4px 6px">{_html.escape(drow.get("Etapa 1", ""))}</td>'
+                f'<td style="padding:4px 6px">{_html.escape(drow.get("Etapa 2", ""))}</td>'
                 f'<td style="padding:4px 6px">{_html.escape(drow["Comuna"])}</td>'
                 f'<td style="padding:4px 6px">{_html.escape(drow["Técnico"])}</td>'
                 f'<td style="padding:4px 6px">{_html.escape(drow["Soporte"])}</td>'
@@ -1307,6 +1322,9 @@ def render_rut_repetidos(df_raw: pd.DataFrame, load_err, accent: str = ACC_RUT):
             f'<th style="padding:3px 6px;text-align:left">Estado Inicial</th>'
             f'<th style="padding:3px 6px;text-align:left">Estado Final</th>'
             f'<th style="padding:3px 6px;text-align:left">Completado</th>'
+            f'<th style="padding:3px 6px;text-align:left">Area</th>'
+            f'<th style="padding:3px 6px;text-align:left">Etapa 1</th>'
+            f'<th style="padding:3px 6px;text-align:left">Etapa 2</th>'
             f'<th style="padding:3px 6px;text-align:left">Comuna</th>'
             f'<th style="padding:3px 6px;text-align:left">Técnico</th>'
             f'<th style="padding:3px 6px;text-align:left">Soporte</th>'
@@ -1333,6 +1351,9 @@ def render_rut_repetidos(df_raw: pd.DataFrame, load_err, accent: str = ACC_RUT):
             f'<span>{efin_e}</span>'
             f'<span style="color:#6A6A85">{ffin_e}</span>'
             f'<span style="color:{cc};font-weight:600">{comp_e}</span>'
+            f'<span style="color:#C0C0D0">{area_e}</span>'
+            f'<span style="color:#C0C0D0">{etap1_e}</span>'
+            f'<span style="color:#C0C0D0">{etap2_e}</span>'
             f'</div>'
             f'</summary>'
             f'{det_table}'

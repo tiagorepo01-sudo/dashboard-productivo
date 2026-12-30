@@ -53,6 +53,7 @@ def process_raw_rut_df(df_raw: pd.DataFrame) -> pd.DataFrame:
     for col in [
         "Fecha", "Estado Solicitud Inicial", "Estado Solicitud Final",
         COL_COMP, "Soporte HAINTECH", "Tecnico Auditado", "Comuna",
+        "Area", "Etapa 1", "Etapa 2",
     ]:
         if col in df.columns:
             df[col] = df[col].fillna("").astype(str).str.strip()
@@ -158,6 +159,9 @@ def compute_rut_repetidos(df_proc: pd.DataFrame, start_date, end_date):
                 if pd.notna(last["_fecha_dt"]) else ""
             ),
             "Completado":          _completado(_get(last, COL_COMP)),
+            "Area":                _get(last, "Area"),
+            "Etapa 1":             _get(last, "Etapa 1"),
+            "Etapa 2":             _get(last, "Etapa 2"),
             "_fila_primera":       int(first["_fila"]),
         })
 
@@ -173,6 +177,9 @@ def compute_rut_repetidos(df_proc: pd.DataFrame, start_date, end_date):
                 "Estado Inicial": _get(vis, "Estado Solicitud Inicial"),
                 "Estado Final":   _get(vis, "Estado Solicitud Final"),
                 "Completado":     _completado(_get(vis, COL_COMP)),
+                "Area":           _get(vis, "Area"),
+                "Etapa 1":        _get(vis, "Etapa 1"),
+                "Etapa 2":        _get(vis, "Etapa 2"),
                 "Comuna":         _get(vis, "Comuna"),
                 "Técnico":        _get(vis, "Tecnico Auditado"),
                 "Soporte":        _get(vis, "Soporte HAINTECH"),
